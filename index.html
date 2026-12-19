@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Serge Duriagin — graphic designer. Visual communication, identity, typography and art direction.">
+  <meta name="theme-color" content="#ffffff">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Serge Duriagin — Graphic Designer">
+  <meta property="og:description" content="Portfolio of visual communication, identity, typography and art direction.">
+  <meta property="og:image" content="assets/works/p01/01-thumb.webp">
+  <title>Serge Duriagin — Graphic Designer</title>
+  <link rel="icon" href="assets/logo.png" type="image/png">
+  <link rel="preload" href="assets/fonts/GeistMono-Regular.woff" as="font" type="font/woff" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="projects.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <div class="print-marks" aria-hidden="true">
+    <i class="crop top left"></i><i class="crop top right"></i>
+    <i class="crop bottom left"></i><i class="crop bottom right"></i>
+    <i class="cross top middle"></i><i class="cross bottom middle"></i>
+    <i class="cross side left"></i><i class="cross side right"></i>
+  </div>
+  <div id="portfolio">
+    <main class="page">
+      <header class="intro">
+        <h1>Serge Duriagin</h1>
+        <p>Graphic Designer with 10 years of experience in visual communication, identity, typography and art direction. Working with Illustrator, Photoshop, InDesign, Figma, DaVinci Resolve and generative AI. Combining systematic thinking, digital experimentation, hand drawing and analogue techniques.</p>
+        <img class="brand" src="assets/logo.png" alt="Serge Duriagin logo" width="64" height="64">
+      </header>
+      <nav class="filters" aria-label="Portfolio categories">
+        <button type="button" data-filter="all" aria-pressed="true">All Works</button>
+        <button type="button" data-filter="identity" aria-pressed="false">Logo &amp; Identity</button>
+        <button type="button" data-filter="posters" aria-pressed="false">Posters</button>
+      </nav>
+      <section class="works" id="works" aria-label="Portfolio projects"></section>
+      <noscript><p>Please enable JavaScript to browse the portfolio.</p></noscript>
+    </main>
+    <footer class="contacts" aria-label="Contact links">
+      <div class="contact-links">
+        <a href="https://t.me/serezhadodesign" target="_blank" rel="noopener noreferrer">Telegram</a>
+        <a href="https://www.instagram.com/sdd._______/" target="_blank" rel="noopener noreferrer">Instagram</a>
+        <a href="https://ru.pinterest.com/sduryagin/" target="_blank" rel="noopener noreferrer">Pinterest</a>
+        <a href="mailto:duryagin9@gmail.com">Email</a>
+      </div>
+    </footer>
+  </div>
+  <div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-labelledby="project-title">
+    <button type="button" class="close-control" aria-label="Close project"><span aria-hidden="true">×</span></button>
+    <div class="gallery" id="gallery">
+      <div class="side-preview previous-preview" aria-hidden="true"></div>
+      <figure class="featured">
+        <div class="featured-media"></div>
+        <figcaption><span id="project-title"></span><span class="slide-count" aria-live="polite" aria-atomic="true"></span></figcaption>
+      </figure>
+      <div class="side-preview next-preview" aria-hidden="true"></div>
+    </div>
+    <div class="gallery-controls" aria-label="Image navigation">
+      <button type="button" class="previous-control" aria-label="Previous image">←</button>
+      <button type="button" class="next-control" aria-label="Next image">→</button>
+    </div>
+    <div class="cursor" aria-hidden="true">→</div>
+  </div>
+</body>
+</html>
