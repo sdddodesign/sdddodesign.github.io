@@ -471,17 +471,24 @@
     const r=el.getBoundingClientRect();
     return r.width>0&&r.height>0&&x>=r.left-padX&&x<=r.right+padX&&y>=r.top-padY&&y<=r.bottom+padY;
   }
-  // Hit areas follow the artwork itself, not its wider flex column.
+  // Form a cross-shaped hit area: each side image extends inward to
+  // the main image, but not above or below its own vertical extent.
   function galleryAction(x,y,expanded){
     if(!activeProject||closePending)return 'none';
-    if(containsPoint(featured.firstElementChild,x,y)||containsPoint(title.parentElement,x,y))return 'none';
-    if(activeProject.media.length>1){
+    const multiple=activeProject.media.length>1,main=featured.firstElementChild;
+    if(containsPoint(title.parentElement,x,y))return 'none';
+    if(containsPoint(main,x,y))return multiple?'center':'none';
+    if(multiple){
+      const central=main?.getBoundingClientRect();
       for(const [side,action] of [[prevPreview,'left'],[nextPreview,'right']]){
         const el=side.firstElementChild;if(!el)continue;
         const r=el.getBoundingClientRect();
+        if(r.width<=0||r.height<=0)continue;
         const px=expanded?Math.min(18,Math.max(8,r.width*.05)):0;
         const py=expanded?Math.min(18,Math.max(8,r.height*.05)):0;
-        if(containsPoint(el,x,y,px,py))return action;
+        const left=action==='right'&&central?.width>0?Math.min(r.left-px,central.right):r.left-px;
+        const right=action==='left'&&central?.width>0?Math.max(r.right+px,central.left):r.right+px;
+        if(x>=left&&x<=right&&y>=r.top-py&&y<=r.bottom+py)return action;
       }
     }
     return 'close';
@@ -492,7 +499,7 @@
       lightbox.classList.remove('has-pointer');return;
     }
     const action=galleryAction(x,y,true);
-    if(action==='none'){lightbox.classList.remove('has-pointer');return;}
+    if(action==='none'||action==='center'){lightbox.classList.remove('has-pointer');return;}
     pointer.classList.toggle('is-left',action==='left');
     pointer.classList.toggle('is-close',action==='close');
     lightbox.classList.add('has-pointer');
@@ -523,7 +530,7 @@
     // Dragging from the artwork onto the backdrop must not dismiss it.
     if(press&&(press.action!==action||Math.hypot(e.clientX-press.x,e.clientY-press.y)>12))return;
     if(action==='left')change(-1);
-    else if(action==='right')change(1);
+    else if(action==='right'||action==='center')change(1);
     else if(action==='close')closeProject();
   });
   let lastSwipeAt=0;
