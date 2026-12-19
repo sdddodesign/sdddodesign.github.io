@@ -4,7 +4,7 @@
 :root {
   --paper:#fff;
   --ink:#000;
-  --hover:#ededed;
+  --hover:#dedede;
   --margin:clamp(24px,3.25vw,72px);
   --mark-inset:clamp(7px,1.2vw,22px);
   --mark-length:clamp(10px,1.6vw,28px);
@@ -40,7 +40,7 @@
 :root[data-theme="dark"]{
   --paper:#000;
   --ink:#fff;
-  --hover:#303030;
+  --hover:#242424;
   --filter-active:#fff;
   --filter-active-text:#000;
   --focus-ring:#fff;
