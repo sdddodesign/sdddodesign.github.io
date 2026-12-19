@@ -3,7 +3,7 @@
 @font-face{font-family:Geist Mono;src:url("assets/fonts/GeistMono-SemiBold.woff") format("woff");font-style:normal;font-weight:600;font-display:swap}
 :root {
   --paper:#fff;
-  --ink:#101010;
+  --ink:#000;
   --hover:#ededed;
   --margin:clamp(24px,3.25vw,72px);
   --mark-inset:clamp(7px,1.2vw,22px);
@@ -15,9 +15,10 @@
   --card-radius:clamp(6px,.7vw,12px);
   --button-radius:12px;
   --filter-height:clamp(43px,3.12vw,58px);
-  --filter-active:#0f0f0f;
+  --brand-size:clamp(36px,3.4vw,65px);
+  --filter-active:#000;
   --filter-active-text:#fff;
-  --focus-ring:#111;
+  --focus-ring:#000;
   --theme-motion:260ms ease;
   --button-motion:420ms cubic-bezier(.25,.75,.25,1);
   --control-radius:11px;
@@ -37,11 +38,11 @@
   transition:background-color var(--theme-motion),color var(--theme-motion);
 }
 :root[data-theme="dark"]{
-  --paper:#0f0f0f;
+  --paper:#000;
   --ink:#fff;
   --hover:#303030;
   --filter-active:#fff;
-  --filter-active-text:#0f0f0f;
+  --filter-active-text:#000;
   --focus-ring:#fff;
   color-scheme:dark;
 }
@@ -61,8 +62,13 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--focus-ring);outline
 }
 h1{font-size:clamp(22px,2.48vw,45px);font-weight:600;line-height:1.1;letter-spacing:-.04em;margin:0;white-space:nowrap}
 .intro p{font-size:clamp(14px,1.19vw,22px);line-height:1.25;letter-spacing:-.025em;margin:0;max-width:84ch;overflow-wrap:break-word}
-.header-tools{display:flex;align-items:center;justify-self:end;gap:clamp(8px,1vw,16px)}
-.brand{width:clamp(36px,3.4vw,65px);height:auto;aspect-ratio:1;justify-self:end;object-fit:contain;display:block;filter:invert(0);transition:filter var(--theme-motion)}
+/* Geist Mono: ascender 1.005em, descender .295em, cap height .710em.
+   Compensate its top leading to align the visible cap line to the logo
+   and control edges, without changing row sizes or header spacing. */
+.intro h1{position:relative;top:-.195em}
+.intro p{position:relative;top:-.270em}
+.header-tools{display:flex;align-items:flex-start;justify-self:end;gap:clamp(8px,1vw,16px)}
+.brand{width:var(--brand-size);height:auto;aspect-ratio:1;justify-self:end;object-fit:contain;display:block;filter:invert(0);transition:filter var(--theme-motion)}
 :root[data-theme="dark"] .brand{filter:invert(1)}
 .filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap);margin-bottom:var(--gap)}
 .filters button,.theme-toggle{
@@ -87,7 +93,9 @@ h1{font-size:clamp(22px,2.48vw,45px);font-weight:600;line-height:1.1;letter-spac
 .works{position:relative;width:100%;min-height:200px}
 .work{display:block;position:absolute;top:0;left:0;background:transparent;border:0;padding:0;overflow:hidden;cursor:pointer;border-radius:var(--card-radius);text-align:left;color:inherit}
 .work img,.work video{display:block;width:100%;height:100%;object-fit:contain}
-.work img{background:#f4f4f4}
+/* No pale matte behind fractional, rounded image edges in dark mode.
+   Preserve object-fit and the original image pixels. */
+.work img,.work video{background:transparent}
 .work:focus-visible{outline:2px solid var(--focus-ring);outline-offset:3px;z-index:1}
 .work.return-focus-muted:focus{outline:none}
 .contacts{position:fixed;z-index:10;left:0;right:0;bottom:0;height:var(--footer-height);background:var(--paper);transition:background-color var(--theme-motion)}
@@ -180,7 +188,7 @@ figcaption{font-size:clamp(14px,1.2vw,20px);line-height:1.4;margin-top:14px;disp
 .lightbox.is-single .featured-media img,.lightbox.is-single .featured-media video{max-width:85vw}
 .lightbox.is-single .side-preview,.lightbox.is-single .gallery-controls,.lightbox.is-single .slide-count{display:none}
 .close-control,.cursor,.gallery-controls button{
-  width:clamp(48px,3.6vw,62px);height:clamp(48px,3.6vw,62px);background:#fff;color:#101010;
+  width:clamp(48px,3.6vw,62px);height:clamp(48px,3.6vw,62px);background:#fff;color:#000;
   border:1px solid transparent;display:grid;place-items:center;border-radius:var(--control-radius);
   font-size:0;line-height:1;transition:border-radius 320ms cubic-bezier(.25,.75,.25,1),background-color 260ms ease;
   --icon-size:clamp(20px,1.4vw,28px);--icon-stroke:1px;
@@ -233,14 +241,20 @@ figcaption{font-size:clamp(14px,1.2vw,20px);line-height:1.4;margin-top:14px;disp
   .intro p{font-size:14px}
   .featured-media img,.featured-media video{max-width:54vw}
 }
+/* Touch tablets in landscape also use the existing logo size for the toggle. */
+@media(max-width:1050px),(hover:none) and (pointer:coarse){
+  .theme-toggle{width:var(--brand-size);height:var(--brand-size);min-height:var(--brand-size)}
+  .theme-toggle svg{width:calc(var(--brand-size)*.5);height:calc(var(--brand-size)*.5)}
+  @media(hover:hover){.theme-toggle:hover{border-radius:50%}}
+}
 @media(max-width:650px){
-  :root{--columns:2;--margin:17px;--mark-inset:7px;--mark-length:12px;--mark-bottom:13px;--gap:8px;--header-gap:43px;--footer-height:44px;--button-radius:8px;--filter-height:40px;--side-blur:5px}
+  :root{--columns:2;--brand-size:33px;--margin:17px;--mark-inset:7px;--mark-length:12px;--mark-bottom:13px;--gap:8px;--header-gap:43px;--footer-height:44px;--button-radius:8px;--filter-height:40px;--side-blur:5px}
   .page{padding-top:26px}
   .intro{grid-template-columns:minmax(0,1fr) auto;column-gap:12px;row-gap:16px}
   h1{font-size:clamp(23px,5.5vw,33px);white-space:normal;grid-column:1;grid-row:1}
   .intro p{grid-column:1/-1;grid-row:2;font-size:14px;line-height:1.38;max-width:none;letter-spacing:-.025em}
   .header-tools{grid-column:2;grid-row:1;gap:8px}
-  .brand{width:33px}
+  .intro p{top:0}
   .filters button{font-size:clamp(10px,2.9vw,15px);padding:7px 2px;white-space:normal}
   .contacts a{font-size:clamp(10px,2.85vw,13px);padding-bottom:0}
   .gallery{width:96vw;gap:8px}

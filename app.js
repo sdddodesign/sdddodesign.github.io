@@ -229,7 +229,7 @@
       if(dark)root.dataset.theme='dark';else delete root.dataset.theme;
       button.setAttribute('aria-pressed',String(dark));
       button.title=dark?'Switch to light mode':'Switch to dark mode';
-      if(themeColor)themeColor.content=dark?'#0f0f0f':'#ffffff';
+      if(themeColor)themeColor.content=dark?'#000000':'#ffffff';
       if(save){try{localStorage.setItem('sdd-portfolio-theme',dark?'dark':'light');}catch{}}
       root.dispatchEvent(new Event('portfolio-theme-change'));
     }
