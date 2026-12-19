@@ -216,9 +216,30 @@
     window.addEventListener('resize',()=>{deviceSize=null;schedule();},{passive:true});
     document.fonts?.ready.then(schedule);
     adaptiveMarks.addEventListener('change',schedule);
+    // Repaint the existing pixel-aligned marks with the new ink color.
+    document.documentElement.addEventListener('portfolio-theme-change',schedule);
     watchResolution();
   }
   installPixelMarks();
+  function installThemeToggle(){
+    const root=document.documentElement,button=document.querySelector('.theme-toggle');
+    const themeColor=document.querySelector('meta[name="theme-color"]');
+    if(!button)return;
+    function applyTheme(dark,save){
+      if(dark)root.dataset.theme='dark';else delete root.dataset.theme;
+      button.setAttribute('aria-pressed',String(dark));
+      button.title=dark?'Switch to light mode':'Switch to dark mode';
+      if(themeColor)themeColor.content=dark?'#0f0f0f':'#ffffff';
+      if(save){try{localStorage.setItem('sdd-portfolio-theme',dark?'dark':'light');}catch{}}
+      root.dispatchEvent(new Event('portfolio-theme-change'));
+    }
+    applyTheme(root.dataset.theme==='dark',false);
+    button.addEventListener('click',()=>applyTheme(root.dataset.theme!=='dark',true));
+    window.addEventListener('storage',e=>{
+      if(e.key==='sdd-portfolio-theme'||e.key===null)applyTheme(e.newValue==='dark',false);
+    });
+  }
+  installThemeToggle();
   const play=video=>{ if(!motion.matches&&!document.hidden)video.play().catch(()=>{}); };
   const updateVideos=()=>{
     gridVideos.forEach(v=>{if(!activeProject&&visibleVideos.has(v)&&!document.hidden&&!motion.matches)play(v);else v.pause();});

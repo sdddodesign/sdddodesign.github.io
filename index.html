@@ -5,6 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="description" content="Serge Duriagin — graphic designer. Visual communication, identity, typography and art direction.">
   <meta name="theme-color" content="#ffffff">
+  <script>
+    // Restore the selected theme before the first paint.
+    try{if(localStorage.getItem('sdd-portfolio-theme')==='dark'){
+      document.documentElement.dataset.theme='dark';
+      document.querySelector('meta[name="theme-color"]').content='#0f0f0f';
+    }}catch{}
+  </script>
   <meta property="og:type" content="website">
   <meta property="og:title" content="Serge Duriagin — Graphic Designer">
   <meta property="og:description" content="Portfolio of visual communication, identity, typography and art direction.">
@@ -17,9 +24,9 @@
   <title>Serge Duriagin — Graphic Designer</title>
   <link rel="icon" href="assets/logo.png" type="image/png">
   <link rel="preload" href="assets/fonts/GeistMono-Regular.woff" as="font" type="font/woff" crossorigin>
-  <link rel="stylesheet" href="style.css?v=gallery-focus-20261220">
+  <link rel="stylesheet" href="style.css?v=theme-20261220">
   <script defer src="projects.js"></script>
-  <script defer src="app.js?v=gallery-focus-20261220"></script>
+  <script defer src="app.js?v=theme-20261220"></script>
 </head>
 <body>
   <div class="print-marks" aria-hidden="true">
@@ -33,7 +40,13 @@
       <header class="intro">
         <h1>Serge Duriagin</h1>
         <p>Graphic Designer with 10 years of experience in visual communication, identity, typography and art direction. Working with Illustrator, Photoshop, InDesign, Figma, DaVinci Resolve and generative AI. Combining systematic thinking, digital experimentation, hand drawing and analogue techniques.</p>
-        <img class="brand" src="assets/logo.png" alt="Serge Duriagin logo" width="64" height="64">
+        <div class="header-tools">
+          <button type="button" class="theme-toggle" aria-label="Dark mode" aria-pressed="false" title="Switch to dark mode">
+            <svg class="theme-moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20.9 14.4A9.2 9.2 0 0 1 9.6 3.1 9.2 9.2 0 1 0 20.9 14.4Z"/></svg>
+            <svg class="theme-sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.7"/><path d="M12 2.2v3.1M12 18.7v3.1M2.2 12h3.1M18.7 12h3.1M5.1 5.1l2.2 2.2m9.4 9.4 2.2 2.2m0-13.8-2.2 2.2m-9.4 9.4-2.2 2.2"/></svg>
+          </button>
+          <img class="brand" src="assets/logo.png" alt="Serge Duriagin logo" width="64" height="64">
+        </div>
       </header>
       <nav class="filters" aria-label="Portfolio categories">
         <button type="button" data-filter="all" aria-pressed="true">All Works</button>
