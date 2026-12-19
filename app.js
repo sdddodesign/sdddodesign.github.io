@@ -18,7 +18,7 @@
   const nextControl=lightbox.querySelector('.next-control');
   const pointer=lightbox.querySelector('.cursor');
   const motion=matchMedia('(prefers-reduced-motion: reduce)');
-  let filter='all', activeProject=null, slide=0, opener=null, touched=null, scrollY=0, lastPointer=null;
+  let filter='all', activeProject=null, slide=0, opener=null, touched=null, scrollY=0, lastPointer=null, closePending=false, downAction=null;
   let gridVideos=new Set(), visibleVideos=new Set(), currentCards=[], visibleProjects=[];
   let galleryRevision=0, transitioning=false, queuedDirection=0, galleryAnimations=[], carouselLayer=null;
   const GALLERY_DURATION=520;
@@ -315,7 +315,6 @@
     const total=p.media.length;
     lightbox.classList.toggle('is-single',total===1);
     lightbox.classList.remove('has-pointer');
-    if(lastPointer&&total>1)positionCursor(lastPointer);
     const old=featured.querySelector('video');if(old)old.pause();
     const {media,previous,next}=prepared||prepareSlide(p,slide);media.setAttribute('aria-label',p.title);
     if(media.tagName==='IMG')media.alt=p.title+(total>1?' — image '+(slide+1):'');
@@ -330,6 +329,7 @@
     }
     updateVideos();
     if(preload)preloadNeighbors(p,slide);
+    if(lastPointer)positionCursor(lastPointer);
   }
   function clearGalleryAnimation(){
     galleryRevision++;transitioning=false;queuedDirection=0;
@@ -350,14 +350,15 @@
       portfolio.inert=true;
       lightbox.hidden=false;
     }
-    activeProject=p;slide=0;lastPointer=null;
+    activeProject=p;slide=0;lastPointer=null;closePending=false;downAction=null;
     if(writeHistory)history.pushState({portfolioProject:id},'', '#'+id);
-    renderGallery();closeControl.focus({preventScroll:true});
+    renderGallery();lightbox.focus({preventScroll:true});
   }
   function closeProject(writeHistory=true){
-    if(!activeProject)return;
+    if(!activeProject||(writeHistory&&closePending))return;
     clearGalleryAnimation();
-    if(writeHistory&&history.state?.portfolioProject){history.back();return;}
+    if(writeHistory&&history.state?.portfolioProject){closePending=true;history.back();return;}
+    closePending=false;downAction=null;lastPointer=null;
     if(writeHistory&&location.hash)history.replaceState(null,'',location.pathname+location.search);
     const video=featured.querySelector('video');if(video)video.pause();
     activeProject=null;neighborPreloads.clear();lightbox.hidden=true;lightbox.classList.remove('has-pointer');
@@ -454,41 +455,80 @@
     await Promise.allSettled(galleryAnimations.map(a=>a.finished));
     if(revision!==galleryRevision||activeProject!==p)return;
     const queued=queuedDirection;clearGalleryAnimation();
+    if(lastPointer)positionCursor(lastPointer);
     if(queued)change(queued);else preloadNeighbors(p,slide);
   }
   window.addEventListener('resize',()=>{
     // Complete rather than distort a running carousel if the viewport changes.
     if(carouselLayer){const queued=queuedDirection;clearGalleryAnimation();if(queued)change(queued);else if(activeProject)preloadNeighbors(activeProject,slide);}
+    if(lastPointer)positionCursor(lastPointer);
   },{passive:true});
   closeControl.addEventListener('click',()=>closeProject());
   prevControl.addEventListener('click',()=>change(-1));nextControl.addEventListener('click',()=>change(1));
+  const finePointer=matchMedia('(hover:hover) and (pointer:fine)');
+  function containsPoint(el,x,y,padX=0,padY=0){
+    if(!el)return false;
+    const r=el.getBoundingClientRect();
+    return r.width>0&&r.height>0&&x>=r.left-padX&&x<=r.right+padX&&y>=r.top-padY&&y<=r.bottom+padY;
+  }
+  // Hit areas follow the artwork itself, not its wider flex column.
+  function galleryAction(x,y,expanded){
+    if(!activeProject||closePending)return 'none';
+    if(containsPoint(featured.firstElementChild,x,y)||containsPoint(title.parentElement,x,y))return 'none';
+    if(activeProject.media.length>1){
+      for(const [side,action] of [[prevPreview,'left'],[nextPreview,'right']]){
+        const el=side.firstElementChild;if(!el)continue;
+        const r=el.getBoundingClientRect();
+        const px=expanded?Math.min(18,Math.max(8,r.width*.05)):0;
+        const py=expanded?Math.min(18,Math.max(8,r.height*.05)):0;
+        if(containsPoint(el,x,y,px,py))return action;
+      }
+    }
+    return 'close';
+  }
   function positionCursor(e){
-    if(!activeProject||activeProject.media.length<2||e.pointerType==='touch'||!matchMedia('(hover:hover) and (pointer:fine)').matches||e.target?.closest?.('button')){lightbox.classList.remove('has-pointer');return;}
     const x=e.clientX,y=e.clientY;
-    pointer.classList.toggle('is-left',x<innerWidth/2);
+    if(!activeProject||e.pointerType==='touch'||!finePointer.matches||document.elementFromPoint(x,y)?.closest('button')){
+      lightbox.classList.remove('has-pointer');return;
+    }
+    const action=galleryAction(x,y,true);
+    if(action==='none'){lightbox.classList.remove('has-pointer');return;}
+    pointer.classList.toggle('is-left',action==='left');
+    pointer.classList.toggle('is-close',action==='close');
+    lightbox.classList.add('has-pointer');
     const radius=pointer.offsetWidth/2||26;
     pointer.style.left=Math.max(radius,Math.min(innerWidth-radius,x))+'px';
     pointer.style.top=Math.max(radius,Math.min(innerHeight-radius,y))+'px';
-    lightbox.classList.add('has-pointer');
   }
   lightbox.addEventListener('pointermove',e=>{lastPointer=e;positionCursor(e);});
   lightbox.addEventListener('pointerleave',()=>{lastPointer=null;lightbox.classList.remove('has-pointer');});
   lightbox.addEventListener('selectstart',e=>e.preventDefault());
   lightbox.addEventListener('dragstart',e=>e.preventDefault());
   lightbox.addEventListener('pointerdown',e=>{
-    if(e.target.closest('button'))return;
-    if(e.pointerType==='mouse'&&e.button===0)e.preventDefault();
-    window.getSelection()?.removeAllRanges();pointer.classList.add('pressed');
+    downAction=null;
+    if(e.target.closest('button')||!activeProject||!e.isPrimary||e.button!==0)return;
+    const expanded=e.pointerType!=='touch'&&finePointer.matches;
+    downAction={action:galleryAction(e.clientX,e.clientY,expanded),expanded,x:e.clientX,y:e.clientY};
+    if(e.pointerType==='mouse')e.preventDefault();
+    window.getSelection()?.removeAllRanges();
+    if(downAction.action!=='none')pointer.classList.add('pressed');
   });
   window.addEventListener('pointerup',()=>pointer.classList.remove('pressed'));
-  window.addEventListener('pointercancel',()=>pointer.classList.remove('pressed'));
+  window.addEventListener('pointercancel',()=>{pointer.classList.remove('pressed');downAction=null;touched=null;});
   lightbox.addEventListener('click',e=>{
-    if(e.target.closest('button')||!activeProject||e.detail===0)return;
+    const press=downAction;downAction=null;
+    if(e.target.closest('button')||!activeProject||e.detail===0||closePending)return;
     if(lastSwipeAt&&performance.now()-lastSwipeAt<400)return;
-    if(activeProject.media.length>1)change(e.clientX<innerWidth/2?-1:1);
+    const action=galleryAction(e.clientX,e.clientY,press?.expanded??(finePointer.matches&&e.pointerType!=='touch'));
+    // Dragging from the artwork onto the backdrop must not dismiss it.
+    if(press&&(press.action!==action||Math.hypot(e.clientX-press.x,e.clientY-press.y)>12))return;
+    if(action==='left')change(-1);
+    else if(action==='right')change(1);
+    else if(action==='close')closeProject();
   });
   let lastSwipeAt=0;
-  lightbox.addEventListener('touchstart',e=>{if(e.target.closest('button')){touched=null;return;}const t=e.changedTouches[0];touched={x:t.clientX,y:t.clientY};},{passive:true});
+  lightbox.addEventListener('touchstart',e=>{if(e.target.closest('button')||e.touches.length!==1){touched=null;return;}const t=e.changedTouches[0];touched={x:t.clientX,y:t.clientY};},{passive:true});
+  lightbox.addEventListener('touchcancel',()=>{touched=null;downAction=null;},{passive:true});
   lightbox.addEventListener('touchend',e=>{if(!touched)return;const t=e.changedTouches[0],dx=t.clientX-touched.x,dy=t.clientY-touched.y;touched=null;if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(dy)*1.2){lastSwipeAt=performance.now();change(dx>0?-1:1);}},{passive:true});
   document.addEventListener('keydown',e=>{
     if(!activeProject)return;

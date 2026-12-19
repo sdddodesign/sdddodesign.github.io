@@ -157,7 +157,7 @@ figcaption{font-size:clamp(14px,1.2vw,20px);line-height:1.4;margin-top:14px;disp
 }
 .lightbox.is-single .featured{max-width:85vw}
 .lightbox.is-single .featured-media img,.lightbox.is-single .featured-media video{max-width:85vw}
-.lightbox.is-single .side-preview,.lightbox.is-single .gallery-controls,.lightbox.is-single .slide-count,.lightbox.is-single .cursor{display:none}
+.lightbox.is-single .side-preview,.lightbox.is-single .gallery-controls,.lightbox.is-single .slide-count{display:none}
 .close-control,.cursor,.gallery-controls button{
   width:clamp(48px,3.6vw,62px);height:clamp(48px,3.6vw,62px);background:#fff;color:#101010;
   border:1px solid transparent;display:grid;place-items:center;border-radius:var(--control-radius);
@@ -165,6 +165,10 @@ figcaption{font-size:clamp(14px,1.2vw,20px);line-height:1.4;margin-top:14px;disp
   --icon-size:clamp(20px,1.4vw,28px);--icon-stroke:1px;
 }
 .close-control{position:absolute;top:calc(var(--mark-inset) + 3px);right:calc(var(--mark-inset) + 3px);z-index:3;cursor:pointer}
+/* Backdrop handles pointer/touch dismissal. Keep the native button for
+   keyboard and assistive technology; reveal it only on keyboard focus. */
+.close-control:not(:focus-visible){width:1px;height:1px;min-width:0;min-height:0;padding:0;border:0;overflow:hidden;clip-path:inset(50%);pointer-events:none}
+.lightbox:focus{outline:none}
 .close-control span{position:relative;display:block;width:var(--icon-size);height:var(--icon-size);font-size:0}
 .close-control span::before,.close-control span::after{content:"";position:absolute;left:50%;top:50%;width:var(--icon-size);height:var(--icon-stroke);background:currentColor}
 .close-control span::before{transform:translate(-50%,-50%) rotate(45deg)}
@@ -187,6 +191,11 @@ figcaption{font-size:clamp(14px,1.2vw,20px);line-height:1.4;margin-top:14px;disp
   );
 }
 .cursor.is-left::before,.gallery-controls .previous-control::before{transform:translate(-50%,-50%) scaleX(-1)}
+.cursor.is-close::before,.cursor.is-close::after{
+  content:"";position:absolute;left:50%;top:50%;width:var(--icon-size);height:var(--icon-stroke);
+  background:currentColor;clip-path:none;transform:translate(-50%,-50%) rotate(45deg);
+}
+.cursor.is-close::after{transform:translate(-50%,-50%) rotate(-45deg)}
 @media(hover:hover){.close-control:hover,.gallery-controls button:hover{background:#ededed;border-radius:50%}}
 .close-control:focus-visible,.gallery-controls button:focus-visible{outline:2px solid #fff;outline-offset:4px}
 .cursor{position:fixed;z-index:2;pointer-events:none;transform:translate(-50%,-50%);display:none}
