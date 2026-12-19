@@ -1,0 +1,423 @@
+(() => {
+  'use strict';
+  const data=window.PORTFOLIO;
+  const byId=new Map(data.projects.map(p=>[p.id,p]));
+  const ordered=data.allOrder.map(id=>byId.get(id)).filter(Boolean);
+  const works=document.getElementById('works');
+  const filters=[...document.querySelectorAll('.filters button')];
+  const lightbox=document.getElementById('lightbox');
+  const portfolio=document.getElementById('portfolio');
+  const gallery=lightbox.querySelector('.gallery');
+  const featured=lightbox.querySelector('.featured-media');
+  const title=document.getElementById('project-title');
+  const count=lightbox.querySelector('.slide-count');
+  const prevPreview=lightbox.querySelector('.previous-preview');
+  const nextPreview=lightbox.querySelector('.next-preview');
+  const closeControl=lightbox.querySelector('.close-control');
+  const prevControl=lightbox.querySelector('.previous-control');
+  const nextControl=lightbox.querySelector('.next-control');
+  const pointer=lightbox.querySelector('.cursor');
+  const motion=matchMedia('(prefers-reduced-motion: reduce)');
+  let filter='all', activeProject=null, slide=0, opener=null, touched=null, scrollY=0, lastPointer=null;
+  let gridVideos=new Set(), visibleVideos=new Set(), currentCards=[], visibleProjects=[];
+  let galleryRevision=0, transitioning=false, queuedDirection=0, galleryAnimations=[], carouselLayer=null;
+  const GALLERY_DURATION=520;
+  const GALLERY_EASING='cubic-bezier(.35,.04,.34,1)';
+
+  // Rasterize the print marks and underlines on one device-pixel grid.
+  // CSS boxes with identical 1px widths can otherwise round to different
+  // physical pixel counts at fractional Windows display scales / browser zoom.
+  function installPixelMarks(){
+    const marks=document.querySelector('.print-marks');
+    const links=[...document.querySelectorAll('.contacts a')];
+    const corners=[...marks.querySelectorAll('.crop')];
+    const crosses=[...marks.querySelectorAll('.cross')];
+    const canvas=document.createElement('canvas');
+    const ctx=canvas.getContext('2d');
+    if(!ctx)return;
+    canvas.className='pixel-marks';canvas.setAttribute('aria-hidden','true');
+    marks.append(canvas);
+    let frame=0,deviceSize=null,resolutionQuery=null;
+    const adaptiveMarks=matchMedia('(max-width:1050px), (hover:none) and (pointer:coarse)');
+    function draw(){
+      frame=0;
+      const r=canvas.getBoundingClientRect(),dpr=window.devicePixelRatio||1;
+      if(!r.width||!r.height)return;
+      const w=deviceSize?.width||Math.round(r.width*dpr),h=deviceSize?.height||Math.round(r.height*dpr);
+      if(!w||!h)return;
+      if(canvas.width!==w)canvas.width=w;
+      if(canvas.height!==h)canvas.height=h;
+      const sx=w/r.width,sy=h/r.height;
+      // 1.3 CSS px, quantized once for both axes: 3 physical px at 2–2.5x.
+      const adaptive=adaptiveMarks.matches;
+      // On phones and tablets match the browser's actual, quantized button
+      // border. Retain the previously approved desktop mark weight exactly.
+      const buttonBorder=parseFloat(getComputedStyle(filters[1]).borderTopWidth)||1;
+      const stroke=Math.max(1,Math.round(dpr*(adaptive?buttonBorder:1.3)));
+      const px=x=>Math.round((x-r.left)*sx),py=y=>Math.round((y-r.top)*sy);
+      const bounds=el=>{const b=el.getBoundingClientRect();return {l:px(b.left),t:py(b.top),r:px(b.right),b:py(b.bottom)};};
+      const rect=(x,y,width,height)=>ctx.fillRect(x,y,Math.max(0,width),Math.max(0,height));
+      const c=Object.fromEntries(corners.map(el=>[(el.classList.contains('top')?'top':'bottom')+(el.classList.contains('left')?'Left':'Right'),bounds(el)]));
+      ctx.clearRect(0,0,w,h);
+      ctx.fillStyle=getComputedStyle(marks).color;
+      ctx.globalAlpha=1;
+      for(const el of corners){
+        const b=bounds(el),right=el.classList.contains('right'),bottom=el.classList.contains('bottom');
+        if(adaptive){
+          // Equal arm lengths, even when CSS dimensions round differently
+          // along the two physical pixel axes.
+          const length=Math.max(stroke,Math.round(((b.r-b.l)+(b.b-b.t))/2));
+          const x=right?b.r-length:b.l,y=bottom?b.b-length:b.t;
+          rect(x,bottom?b.b-stroke:b.t,length,stroke);
+          rect(right?b.r-stroke:b.l,y,stroke,length);
+        }else{
+          rect(b.l,bottom?b.b-stroke:b.t,b.r-b.l,stroke);
+          rect(right?b.r-stroke:b.l,b.t,stroke,b.b-b.t);
+        }
+      }
+      const bottomY=c.bottomLeft.b-stroke,topY=c.topLeft.t;
+      const centerX=Math.round((w-stroke)/2),centerY=Math.round((h-stroke)/2);
+      for(const el of crosses){
+        const b=bounds(el);
+        const x=el.classList.contains('left')?c.topLeft.l:el.classList.contains('right')?c.topRight.r-stroke:centerX;
+        const y=el.classList.contains('top')?topY:el.classList.contains('bottom')?bottomY:centerY;
+        if(adaptive){
+          // Build BOTH strokes about their common intersection, not the
+          // independently rounded CSS bounding box. Choose equal overhangs
+          // in integer device pixels; all four arms are strictly symmetric.
+          const length=((b.r-b.l)+(b.b-b.t))/2;
+          const arm=Math.max(1,Math.round((length-stroke)/2));
+          const span=stroke+2*arm;
+          rect(x-arm,y,span,stroke);
+          rect(x,y-arm,stroke,span);
+        }else{
+          rect(b.l,y,b.r-b.l,stroke);
+          rect(x,b.t,stroke,b.b-b.t);
+        }
+      }
+      // Underlines share the exact same row and thickness as the lower marks.
+      for(const link of links){
+        const b=bounds(link);
+        ctx.globalAlpha=Number(getComputedStyle(link).opacity);
+        rect(b.l,bottomY,b.r-b.l,stroke);
+      }
+      ctx.globalAlpha=1;
+      document.documentElement.classList.add('has-pixel-marks');
+    }
+    function schedule(){if(!frame)frame=requestAnimationFrame(draw);}
+    function watchResolution(){
+      if(resolutionQuery)resolutionQuery.removeEventListener('change',watchResolution);
+      deviceSize=null;
+      resolutionQuery=matchMedia('(resolution: '+(window.devicePixelRatio||1)+'dppx)');
+      resolutionQuery.addEventListener('change',watchResolution);
+      schedule();
+    }
+    const observer=new ResizeObserver(entries=>{
+      for(const entry of entries)if(entry.target===canvas){
+        const size=entry.devicePixelContentBoxSize?.[0];
+        deviceSize=size?{width:size.inlineSize,height:size.blockSize}:null;
+      }
+      schedule();
+    });
+    try{observer.observe(canvas,{box:'device-pixel-content-box'});}catch{observer.observe(canvas);}
+    links.forEach(link=>{
+      observer.observe(link);
+      link.addEventListener('pointerenter',schedule);
+      link.addEventListener('pointerleave',schedule);
+    });
+    window.addEventListener('resize',()=>{deviceSize=null;schedule();},{passive:true});
+    document.fonts?.ready.then(schedule);
+    adaptiveMarks.addEventListener('change',schedule);
+    watchResolution();
+  }
+  installPixelMarks();
+  const play=video=>{ if(!motion.matches&&!document.hidden)video.play().catch(()=>{}); };
+  const updateVideos=()=>{
+    gridVideos.forEach(v=>{if(!activeProject&&visibleVideos.has(v)&&!document.hidden&&!motion.matches)play(v);else v.pause();});
+    const v=featured.querySelector('video');
+    if(v){if(document.hidden||motion.matches)v.pause();else play(v);}
+  };
+  const observer=new IntersectionObserver(entries=>{
+    for(const e of entries){if(e.isIntersecting&&e.intersectionRatio>.06)visibleVideos.add(e.target);else visibleVideos.delete(e.target);}
+    updateVideos();
+  },{threshold:[0,.06]});
+  function mediaElement(m,{thumb=false,lazy=false}={}){
+    if(m.kind==='video'&&!thumb){
+      const v=document.createElement('video');
+      v.src=m.src;v.poster=m.thumb;v.preload='none';v.muted=true;v.defaultMuted=true;v.loop=true;
+      v.playsInline=true;v.setAttribute('playsinline','');v.setAttribute('disablepictureinpicture','');
+      v.width=m.width;v.height=m.height;
+      return v;
+    }
+    const img=document.createElement('img');img.src=thumb?m.thumb:m.src;img.width=m.width;img.height=m.height;
+    img.alt='';img.loading=lazy?'lazy':'eager';img.decoding='async';img.draggable=false;
+    return img;
+  }
+  function render(){
+    observer.disconnect();gridVideos.forEach(v=>v.pause());gridVideos.clear();visibleVideos.clear();
+    const frag=document.createDocumentFragment();
+    visibleProjects=filter==='all'?ordered:data.projects.filter(p=>p.category===filter).sort((a,b)=>a.rank-b.rank);
+    currentCards=visibleProjects.map((p,i)=>{
+      const btn=document.createElement('button');btn.type='button';btn.className='work';btn.dataset.project=p.id;
+      btn.setAttribute('aria-label',p.title+' — open project');
+      const m=p.media[0];let media;
+      if(m.kind==='video'){media=mediaElement(m);gridVideos.add(media);}
+      else{media=mediaElement(m,{thumb:true,lazy:i>=8});if(i<4)media.fetchPriority='high';}
+      btn.append(media);btn.addEventListener('click',()=>openProject(p.id,btn,true));frag.append(btn);
+      return btn;
+    });
+    works.replaceChildren(frag);
+    layout();
+    gridVideos.forEach(v=>observer.observe(v));
+  }
+  // A height-based masonry layout, preserving DOM/project order and image aspect ratios.
+  function layout(){
+    const css=getComputedStyle(document.documentElement);
+    const n=Number(css.getPropertyValue('--columns').trim())||4;
+    const gap=parseFloat(css.getPropertyValue('--gap'))||16;
+    // resolve clamp() via the computed filter gap rather than its declared token.
+    const g=parseFloat(getComputedStyle(document.querySelector('.filters')).columnGap)||gap;
+    const width=(works.clientWidth-(n-1)*g)/n;
+    const heights=Array(n).fill(0);
+    currentCards.forEach((el,i)=>{
+      const m=visibleProjects[i].media[0],col=heights.indexOf(Math.min(...heights)),height=width*m.height/m.width;
+      Object.assign(el.style,{width:width+'px',height:height+'px',transform:'translate('+((width+g)*col)+'px,'+heights[col]+'px)'});
+      heights[col]+=height+g;
+    });
+    works.style.height=Math.max(0,Math.max(...heights)-g)+'px';
+  }
+  let layoutRAF=0;
+  function scheduleLayout(){cancelAnimationFrame(layoutRAF);layoutRAF=requestAnimationFrame(layout);}
+  new ResizeObserver(scheduleLayout).observe(works);
+  window.addEventListener('resize',scheduleLayout,{passive:true});
+  filters.forEach(btn=>btn.addEventListener('click',()=>{
+    if(btn.dataset.filter===filter)return;
+    filter=btn.dataset.filter;
+    filters.forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));
+    render();
+  }));
+  function prepareSlide(p,index){
+    const total=p.media.length;
+    const media=mediaElement(p.media[index]);
+    const previous=total>1?mediaElement(p.media[(index-1+total)%total],{thumb:true}):null;
+    const next=total>1?mediaElement(p.media[(index+1)%total],{thumb:true}):null;
+    return {media,previous,next};
+  }
+  let neighborPreloads=new Map();
+  function preloadNeighbors(p,index){
+    const keep=new Map();
+    if(p.media.length>1){
+      // Hold decoded neighbors until they are used. Do not load larger
+      // next-neighbor textures during the actual carousel movement.
+      for(const delta of [-2,-1,0,1,2]){
+        const m=p.media[(index+delta+p.media.length)%p.media.length];
+        if(m.kind!=='image')continue;
+        const paths=delta===-1||delta===1?[m.src,m.thumb]:[m.thumb];
+        for(const src of paths){
+          if(keep.has(src))continue;
+          const im=neighborPreloads.get(src)||new Image();
+          if(!im.src){im.decoding='async';im.src=src;im.decode().catch(()=>{});}
+          keep.set(src,im);
+        }
+      }
+    }
+    neighborPreloads=keep;
+  }
+  function renderGallery(prepared,preload=true){
+    const p=activeProject;if(!p)return;
+    const total=p.media.length;
+    lightbox.classList.toggle('is-single',total===1);
+    lightbox.classList.remove('has-pointer');
+    if(lastPointer&&total>1)positionCursor(lastPointer);
+    const old=featured.querySelector('video');if(old)old.pause();
+    const {media,previous,next}=prepared||prepareSlide(p,slide);media.setAttribute('aria-label',p.title);
+    if(media.tagName==='IMG')media.alt=p.title+(total>1?' — image '+(slide+1):'');
+    if(media.tagName==='VIDEO'){media.preload='auto';}
+    featured.replaceChildren(media);
+    title.textContent=p.title;
+    count.textContent=String(slide+1).padStart(2,'0')+' / '+String(total).padStart(2,'0');
+    prevPreview.replaceChildren();nextPreview.replaceChildren();
+    if(total>1){
+      prevPreview.append(previous);
+      nextPreview.append(next);
+    }
+    updateVideos();
+    if(preload)preloadNeighbors(p,slide);
+  }
+  function clearGalleryAnimation(){
+    galleryRevision++;transitioning=false;queuedDirection=0;
+    for(const animation of galleryAnimations)animation.cancel();
+    galleryAnimations=[];
+    carouselLayer?.remove();carouselLayer=null;gallery.classList.remove('is-sliding');
+  }
+  function openProject(id,button,writeHistory){
+    const p=byId.get(id);if(!p)return;
+    clearGalleryAnimation();window.getSelection()?.removeAllRanges();
+    const fresh=!activeProject;
+    if(fresh){
+      opener=button||document.querySelector('[data-project="'+id+'"]');
+      scrollY=window.scrollY;
+      const scrollbar=window.innerWidth-document.documentElement.clientWidth;
+      document.body.style.paddingRight=scrollbar+'px';
+      document.body.style.overflow='hidden';
+      portfolio.inert=true;
+      lightbox.hidden=false;
+    }
+    activeProject=p;slide=0;lastPointer=null;
+    if(writeHistory)history.pushState({portfolioProject:id},'', '#'+id);
+    renderGallery();closeControl.focus({preventScroll:true});
+  }
+  function closeProject(writeHistory=true){
+    if(!activeProject)return;
+    clearGalleryAnimation();
+    if(writeHistory&&history.state?.portfolioProject){history.back();return;}
+    if(writeHistory&&location.hash)history.replaceState(null,'',location.pathname+location.search);
+    const video=featured.querySelector('video');if(video)video.pause();
+    activeProject=null;neighborPreloads.clear();lightbox.hidden=true;lightbox.classList.remove('has-pointer');
+    featured.replaceChildren();prevPreview.replaceChildren();nextPreview.replaceChildren();
+    portfolio.inert=false;
+    document.body.style.overflow='';document.body.style.paddingRight='';
+    window.scrollTo(0,scrollY);
+    if(opener?.isConnected)opener.focus({preventScroll:true});else filters[0].focus({preventScroll:true});
+    opener=null;updateVideos();
+  }
+  function gallerySlots(){
+    return [prevPreview.firstElementChild,featured.firstElementChild,nextPreview.firstElementChild].map((el,i)=>{
+      if(!el)return null;
+      const r=el.getBoundingClientRect(),css=getComputedStyle(el);
+      const side=i===1?null:el.parentElement;
+      return {el,x:r.left,y:r.top,w:r.width,h:r.height,
+        opacity:side?Number(getComputedStyle(side).opacity):1,
+        blur:side?Number(css.filter.match(/blur\(([\d.]+)px\)/)?.[1])||0:0,
+        radius:parseFloat(css.borderTopLeftRadius)||0};
+    });
+  }
+  // Each frame follows its own slot. All slots interpolate together, with the
+  // same easing and ordered edges: no cross-fade, empty flash, or overlap.
+  function animateCarouselCard(el,from,to){
+    const base=from.w>=to.w?from:to;
+    const w=base.w,h=base.h;
+    // Avoid animating border-radius (which can force a paint each frame).
+    // With a fixed radius on the texture, the rounded corners scale with it.
+    Object.assign(el.style,{width:w+'px',height:h+'px',borderRadius:base.radius+'px'});
+    carouselLayer.append(el);
+    const key=slot=>{
+      const sx=slot.w/w,sy=slot.h/h;
+      return {
+        transform:`translate3d(${slot.x}px,${slot.y}px,0) scale(${sx},${sy})`,
+        filter:`blur(${slot.blur/Math.max(sx,.01)}px)`,
+        opacity:slot.opacity
+      };
+    };
+    const a=key(from),b=key(to);
+    // The outer previews never change blur. Leave it static rather than
+    // asking the renderer to animate four filters simultaneously.
+    if(a.filter===b.filter){el.style.filter=a.filter;delete a.filter;delete b.filter;}
+    const animation=el.animate([a,b],{duration:GALLERY_DURATION,easing:GALLERY_EASING,fill:'both'});
+    animation.pause();animation.currentTime=0;
+    return animation;
+  }
+  async function change(delta){
+    if(!activeProject||activeProject.media.length<2)return;
+    if(transitioning){queuedDirection=delta;return;}
+    const p=activeProject,nextSlide=(slide+delta+p.media.length)%p.media.length;
+    if(motion.matches||!gallery.animate){slide=nextSlide;renderGallery();return;}
+    transitioning=true;
+    const revision=++galleryRevision,prepared=prepareSlide(p,nextSlide);
+    // Two incoming motion elements are decoded separately; the real gallery
+    // is ready before movement begins and remains ready at its final position.
+    const movingMain=prepared.media.cloneNode(true);
+    const movingOuter=(delta>0?prepared.next:prepared.previous).cloneNode(true);
+    const incoming=[prepared.media,prepared.previous,prepared.next,movingMain,movingOuter];
+    await Promise.all(incoming.filter(el=>el?.tagName==='IMG').map(el=>el.decode().catch(()=>{})));
+    if(revision!==galleryRevision||activeProject!==p)return;
+    if(motion.matches){slide=nextSlide;renderGallery(prepared);transitioning=false;queuedDirection=0;return;}
+    const from=gallerySlots();
+    slide=nextSlide;
+    renderGallery(prepared,false);
+    const to=gallerySlots();
+    const usable=slots=>slots.every(slot=>slot&&slot.w>0&&slot.h>0&&slot.el.tagName==='IMG');
+    if(!usable(from)||!usable(to)||incoming.some(el=>el.tagName==='IMG'&&!el.naturalWidth)){
+      const queued=queuedDirection;clearGalleryAnimation();preloadNeighbors(p,slide);if(queued)change(queued);return;
+    }
+    const offLeft=slot=>({...slot,x:-slot.w-24});
+    const offRight=slot=>({...slot,x:innerWidth+24});
+    const moves=delta>0?[
+      [from[0].el,from[0],offLeft(from[0])],
+      [from[1].el,from[1],to[0]],
+      [movingMain,from[2],to[1]],
+      [movingOuter,offRight(to[2]),to[2]]
+    ]:[
+      [movingOuter,offLeft(to[0]),to[0]],
+      [movingMain,from[0],to[1]],
+      [from[1].el,from[1],to[2]],
+      [from[2].el,from[2],offRight(from[2])]
+    ];
+    carouselLayer=document.createElement('div');
+    carouselLayer.className='carousel-motion';carouselLayer.setAttribute('aria-hidden','true');
+    gallery.classList.add('is-sliding');
+    lightbox.append(carouselLayer);
+    galleryAnimations=moves.map(([el,a,b])=>animateCarouselCard(el,a,b));
+    // Let the browser prepare all four animation textures before starting.
+    // A shared timeline prevents the cards getting out of step.
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    if(revision!==galleryRevision||activeProject!==p)return;
+    const start=document.timeline.currentTime;
+    for(const animation of galleryAnimations){animation.play();if(start!==null)animation.startTime=start;}
+    await Promise.allSettled(galleryAnimations.map(a=>a.finished));
+    if(revision!==galleryRevision||activeProject!==p)return;
+    const queued=queuedDirection;clearGalleryAnimation();
+    if(queued)change(queued);else preloadNeighbors(p,slide);
+  }
+  window.addEventListener('resize',()=>{
+    // Complete rather than distort a running carousel if the viewport changes.
+    if(carouselLayer){const queued=queuedDirection;clearGalleryAnimation();if(queued)change(queued);else if(activeProject)preloadNeighbors(activeProject,slide);}
+  },{passive:true});
+  closeControl.addEventListener('click',()=>closeProject());
+  prevControl.addEventListener('click',()=>change(-1));nextControl.addEventListener('click',()=>change(1));
+  function positionCursor(e){
+    if(!activeProject||activeProject.media.length<2||e.pointerType==='touch'||!matchMedia('(hover:hover) and (pointer:fine)').matches||e.target?.closest?.('button')){lightbox.classList.remove('has-pointer');return;}
+    const x=e.clientX,y=e.clientY;
+    pointer.classList.toggle('is-left',x<innerWidth/2);
+    const radius=pointer.offsetWidth/2||26;
+    pointer.style.left=Math.max(radius,Math.min(innerWidth-radius,x))+'px';
+    pointer.style.top=Math.max(radius,Math.min(innerHeight-radius,y))+'px';
+    lightbox.classList.add('has-pointer');
+  }
+  lightbox.addEventListener('pointermove',e=>{lastPointer=e;positionCursor(e);});
+  lightbox.addEventListener('pointerleave',()=>{lastPointer=null;lightbox.classList.remove('has-pointer');});
+  lightbox.addEventListener('selectstart',e=>e.preventDefault());
+  lightbox.addEventListener('dragstart',e=>e.preventDefault());
+  lightbox.addEventListener('pointerdown',e=>{
+    if(e.target.closest('button'))return;
+    if(e.pointerType==='mouse'&&e.button===0)e.preventDefault();
+    window.getSelection()?.removeAllRanges();pointer.classList.add('pressed');
+  });
+  window.addEventListener('pointerup',()=>pointer.classList.remove('pressed'));
+  window.addEventListener('pointercancel',()=>pointer.classList.remove('pressed'));
+  lightbox.addEventListener('click',e=>{
+    if(e.target.closest('button')||!activeProject||e.detail===0)return;
+    if(lastSwipeAt&&performance.now()-lastSwipeAt<400)return;
+    if(activeProject.media.length>1)change(e.clientX<innerWidth/2?-1:1);
+  });
+  let lastSwipeAt=0;
+  lightbox.addEventListener('touchstart',e=>{if(e.target.closest('button')){touched=null;return;}const t=e.changedTouches[0];touched={x:t.clientX,y:t.clientY};},{passive:true});
+  lightbox.addEventListener('touchend',e=>{if(!touched)return;const t=e.changedTouches[0],dx=t.clientX-touched.x,dy=t.clientY-touched.y;touched=null;if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(dy)*1.2){lastSwipeAt=performance.now();change(dx>0?-1:1);}},{passive:true});
+  document.addEventListener('keydown',e=>{
+    if(!activeProject)return;
+    if(e.key==='Escape'){e.preventDefault();closeProject();}
+    else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();change(e.key==='ArrowLeft'?-1:1);}
+    else if(e.key==='Tab'){
+      const focusable=activeProject.media.length>1?[closeControl,prevControl,nextControl]:[closeControl];
+      const idx=focusable.indexOf(document.activeElement);
+      if(e.shiftKey&&(idx===0||idx<0)){e.preventDefault();focusable.at(-1).focus();}
+      else if(!e.shiftKey&&(idx===focusable.length-1||idx<0)){e.preventDefault();focusable[0].focus();}
+    }
+  });
+  function fromHash(){const id=location.hash.slice(1);if(byId.has(id)){if(activeProject?.id!==id)openProject(id,null,false);}else if(activeProject)closeProject(false);}
+  window.addEventListener('popstate',fromHash);
+  window.addEventListener('hashchange',fromHash);
+  document.addEventListener('visibilitychange',updateVideos);
+  motion.addEventListener('change',updateVideos);
+  render();fromHash();
+})();
