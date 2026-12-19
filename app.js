@@ -39,8 +39,95 @@
     marks.append(canvas);
     let frame=0,deviceSize=null,resolutionQuery=null;
     const adaptiveMarks=matchMedia('(max-width:1050px), (hover:none) and (pointer:coarse)');
+    // Mobile browser chrome can resize/composite a full-screen canvas
+    // independently of the fixed footer during a fling. Use small, locally
+    // anchored rasters instead; their positions are resolved by CSS, not JS.
+    const footer=document.querySelector('.contacts');
+    let mobileParts=null, mobileActive=false;
+    function drawAdaptiveMarks(){
+      const dpr=window.devicePixelRatio||1;
+      const stroke=Math.max(1,Math.round(dpr*(parseFloat(getComputedStyle(filters[1]).borderTopWidth)||1)));
+      const length=Math.max(stroke,Math.round(parseFloat(getComputedStyle(corners[0]).width)*dpr));
+      const arm=Math.max(1,Math.round((length-stroke)/2));
+      const span=stroke+2*arm;
+      const ink=getComputedStyle(marks).color;
+      const cssPx=n=>(n/dpr)+'px';
+      const topInset=parseFloat(getComputedStyle(corners.find(el=>el.classList.contains('top')&&el.classList.contains('left'))).top);
+      const bottomInset=parseFloat(getComputedStyle(corners.find(el=>el.classList.contains('bottom')&&el.classList.contains('left'))).bottom);
+      const leftInset=parseFloat(getComputedStyle(corners.find(el=>el.classList.contains('left'))).left);
+      const rightInset=parseFloat(getComputedStyle(corners.find(el=>el.classList.contains('right'))).right);
+      const snap=n=>cssPx(Math.round(n*dpr));
+      const center=size=>{
+        const value='calc(50% - '+cssPx(size/2)+')';
+        const rounded='round(nearest, '+value+', '+cssPx(1)+')';
+        return CSS.supports('left',rounded)?rounded:value;
+      };
+      if(!mobileParts){
+        const shapes=[...corners,...crosses].map(mark=>{
+          const el=document.createElement('canvas');
+          const bottom=mark.classList.contains('bottom');
+          el.className='adaptive-print-mark';
+          el.setAttribute('aria-hidden','true');
+          Object.assign(el.style,{position:bottom?'absolute':'fixed',display:'block',pointerEvents:'none',zIndex:bottom?'1':'11'});
+          (bottom?footer:document.body).append(el);
+          return {mark,el,ctx:el.getContext('2d')};
+        });
+        const lines=links.map(link=>{
+          const el=document.createElement('span');
+          el.className='adaptive-contact-underline';
+          el.setAttribute('aria-hidden','true');
+          Object.assign(el.style,{position:'absolute',left:'0',right:'0',bottom:'0',background:'currentColor',pointerEvents:'none'});
+          link.append(el);
+          return el;
+        });
+        mobileParts={shapes,lines};
+      }
+      if(!mobileActive){
+        mobileActive=true;
+        canvas.style.display='none';
+        deviceSize=null;
+        for(const {el} of mobileParts.shapes)el.hidden=false;
+        for(const el of mobileParts.lines)el.hidden=false;
+      }
+      for(const {mark,el,ctx:local} of mobileParts.shapes){
+        const cross=mark.classList.contains('cross');
+        const size=cross?span:length;
+        const extra=cross?arm/dpr:0;
+        const left=mark.classList.contains('left'),right=mark.classList.contains('right');
+        const top=mark.classList.contains('top'),bottom=mark.classList.contains('bottom');
+        Object.assign(el.style,{
+          width:cssPx(size),height:cssPx(size),
+          left:left?snap(leftInset-extra):right?'auto':center(size),
+          right:right?snap(rightInset-extra):'auto',
+          top:top?snap(topInset-extra):bottom?'auto':center(size),
+          bottom:bottom?snap(bottomInset-extra):'auto'
+        });
+        if(el.width!==size)el.width=size;
+        if(el.height!==size)el.height=size;
+        if(!local)continue;
+        local.clearRect(0,0,size,size);
+        local.fillStyle=ink;
+        if(cross){
+          local.fillRect(0,arm,span,stroke);
+          local.fillRect(arm,0,stroke,span);
+        }else{
+          local.fillRect(0,bottom?size-stroke:0,size,stroke);
+          local.fillRect(right?size-stroke:0,0,stroke,size);
+        }
+      }
+      for(const el of mobileParts.lines)el.style.height=cssPx(stroke);
+      document.documentElement.classList.add('has-pixel-marks');
+    }
     function draw(){
       frame=0;
+      if(adaptiveMarks.matches){drawAdaptiveMarks();return;}
+      if(mobileActive){
+        mobileActive=false;
+        for(const {el} of mobileParts.shapes)el.hidden=true;
+        for(const el of mobileParts.lines)el.hidden=true;
+        canvas.style.display='';
+        deviceSize=null;
+      }
       const r=canvas.getBoundingClientRect(),dpr=window.devicePixelRatio||1;
       if(!r.width||!r.height)return;
       const w=deviceSize?.width||Math.round(r.width*dpr),h=deviceSize?.height||Math.round(r.height*dpr);
