@@ -19,6 +19,7 @@
   const pointer=lightbox.querySelector('.cursor');
   const motion=matchMedia('(prefers-reduced-motion: reduce)');
   let filter='all', activeProject=null, slide=0, opener=null, touched=null, scrollY=0, lastPointer=null, closePending=false, downAction=null;
+  let pointerOpenedProject=false;
   let gridVideos=new Set(), visibleVideos=new Set(), currentCards=[], visibleProjects=[];
   let galleryRevision=0, transitioning=false, queuedDirection=0, galleryAnimations=[], carouselLayer=null;
   const GALLERY_DURATION=520;
@@ -250,7 +251,7 @@
       const m=p.media[0];let media;
       if(m.kind==='video'){media=mediaElement(m);gridVideos.add(media);}
       else{media=mediaElement(m,{thumb:true,lazy:i>=8});if(i<4)media.fetchPriority='high';}
-      btn.append(media);btn.addEventListener('click',()=>openProject(p.id,btn,true));frag.append(btn);
+      btn.append(media);btn.addEventListener('click',e=>openProject(p.id,btn,true,e.detail>0));frag.append(btn);
       return btn;
     });
     works.replaceChildren(frag);
@@ -337,11 +338,12 @@
     galleryAnimations=[];
     carouselLayer?.remove();carouselLayer=null;gallery.classList.remove('is-sliding');
   }
-  function openProject(id,button,writeHistory){
+  function openProject(id,button,writeHistory,openedByPointer=false){
     const p=byId.get(id);if(!p)return;
     clearGalleryAnimation();window.getSelection()?.removeAllRanges();
     const fresh=!activeProject;
     if(fresh){
+      pointerOpenedProject=openedByPointer;
       opener=button||document.querySelector('[data-project="'+id+'"]');
       scrollY=window.scrollY;
       const scrollbar=window.innerWidth-document.documentElement.clientWidth;
@@ -366,8 +368,19 @@
     portfolio.inert=false;
     document.body.style.overflow='';document.body.style.paddingRight='';
     window.scrollTo(0,scrollY);
-    if(opener?.isConnected)opener.focus({preventScroll:true});else filters[0].focus({preventScroll:true});
-    opener=null;updateVideos();
+    restoreProjectFocus();
+    opener=null;pointerOpenedProject=false;updateVideos();
+  }
+  // Keep the actual focus on the opener. Hide only the temporary ring
+  // when returning from a pointer-opened gallery without Tab navigation.
+  function restoreProjectFocus(){
+    const target=opener?.isConnected?opener:filters[0];
+    if(target===opener&&pointerOpenedProject){
+      target.classList.add('return-focus-muted');
+      target.addEventListener('blur',()=>target.classList.remove('return-focus-muted'),{once:true});
+    }
+    target.focus({preventScroll:true});
+    if(document.activeElement!==target)target.classList.remove('return-focus-muted');
   }
   function gallerySlots(){
     return [prevPreview.firstElementChild,featured.firstElementChild,nextPreview.firstElementChild].map((el,i)=>{
@@ -538,10 +551,11 @@
   lightbox.addEventListener('touchcancel',()=>{touched=null;downAction=null;},{passive:true});
   lightbox.addEventListener('touchend',e=>{if(!touched)return;const t=e.changedTouches[0],dx=t.clientX-touched.x,dy=t.clientY-touched.y;touched=null;if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(dy)*1.2){lastSwipeAt=performance.now();change(dx>0?-1:1);}},{passive:true});
   document.addEventListener('keydown',e=>{
-    if(!activeProject)return;
+    if(!activeProject){if(e.key==='Tab')document.activeElement?.classList.remove('return-focus-muted');return;}
     if(e.key==='Escape'){e.preventDefault();closeProject();}
     else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();change(e.key==='ArrowLeft'?-1:1);}
     else if(e.key==='Tab'){
+      pointerOpenedProject=false;
       const focusable=activeProject.media.length>1?[closeControl,prevControl,nextControl]:[closeControl];
       const idx=focusable.indexOf(document.activeElement);
       if(e.shiftKey&&(idx===0||idx<0)){e.preventDefault();focusable.at(-1).focus();}
