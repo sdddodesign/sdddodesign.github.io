@@ -335,9 +335,9 @@ figcaption{font-size:clamp(14px,1.2vw,20px);line-height:1.4;margin-top:14px;disp
   .gallery-controls{display:none}
 }
 
-/* Approved adaptive footer B: 35 / 31 / 36 | cross | 36 / 67 / 35
+/* Approved adaptive footer B: 40 / 31 / 31 | cross | 31 / 67 / 40
    on the reference screenshot. The left half has 17 monospace characters,
-   the right half 14. Split the left free space in the ratio 35:31:36.
+   the right half 14. Split the left free space in the ratio 40:31:31.
    Anchor the outer links to the corner marks and the inner links to the
    fixed central mark. The shorter right pair absorbs the 3ch difference.
    Percentages in the margins refer to each half-width grid area.
@@ -349,8 +349,8 @@ figcaption{font-size:clamp(14px,1.2vw,20px);line-height:1.4;margin-top:14px;disp
     --footer-corner:calc(var(--mark-inset) + var(--mark-length));
     --footer-cross-half:calc(var(--mark-length)/2);
     --footer-free:max(0px,calc(100% - var(--footer-corner) - var(--footer-cross-half) - 17ch));
-    --footer-edge:calc(var(--footer-free)*.343137254902);
-    --footer-center:calc(var(--footer-free)*.352941176471);
+    --footer-edge:calc(var(--footer-free)*.392156862745);
+    --footer-center:calc(var(--footer-free)*.303921568627);
   }
   .contact-links a{grid-row:1;white-space:nowrap;max-width:none}
   .contact-links a:nth-child(1){grid-column:1;justify-self:start;margin-inline-start:calc(var(--footer-corner) + var(--footer-edge))}
