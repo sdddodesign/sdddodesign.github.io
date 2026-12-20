@@ -103,12 +103,17 @@ h1{font-size:clamp(22px,2.48vw,45px);font-weight:600;line-height:1.1;letter-spac
 }
 /* Original artist-supplied alternate for the more complex Overthink mark. */
 .work .cover-hover{
-  display:none;position:absolute;inset:0;opacity:0;
+  display:none;position:absolute;inset:0;opacity:0;object-fit:cover;
   pointer-events:none;transition:opacity 260ms ease;
 }
 @media(hover:hover) and (pointer:fine){
   .work .cover-hover{display:block}
   .work:hover .cover-hover.is-ready{opacity:1}
+  /* Once the alternate is opaque, stop painting the light original below
+     it. Otherwise rounded fractional edges can reveal a pale fringe.
+     Restore the original immediately when the pointer leaves. */
+  .work.has-ready-cover-alternate > img:not(.cover-hover){transition:visibility 0s linear}
+  .work.has-ready-cover-alternate:hover > img:not(.cover-hover){visibility:hidden;transition-delay:260ms}
 }
 /* No pale matte behind fractional, rounded image edges in dark mode.
    Preserve object-fit and the original image pixels. */

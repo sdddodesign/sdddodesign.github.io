@@ -283,7 +283,9 @@
         alternate.className='cover-hover';alternate.alt='';alternate.setAttribute('aria-hidden','true');
         alternate.width=m.width;alternate.height=m.height;alternate.draggable=false;
         alternate.decoding='async';alternate.loading='lazy';
-        alternate.addEventListener('load',()=>alternate.classList.add('is-ready'),{once:true});
+        alternate.addEventListener('load',()=>{
+          alternate.classList.add('is-ready');btn.classList.add('has-ready-cover-alternate');
+        },{once:true});
         alternate.src=p.cover.hoverSrc;btn.append(alternate);
       }
       btn.addEventListener('click',e=>openProject(p.id,btn,true,e.detail>0));frag.append(btn);
