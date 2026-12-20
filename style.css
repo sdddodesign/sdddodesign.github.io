@@ -334,3 +334,21 @@ figcaption{font-size:clamp(14px,1.2vw,20px);line-height:1.4;margin-top:14px;disp
   .inline-slide-control:active svg{opacity:.65}
   .gallery-controls{display:none}
 }
+
+/* Adaptive footer: distribute the actual text widths, not column centers.
+   Preserve the original bottom anchor, type metrics and pixel underlines. */
+@media (max-width:1050px), (hover:none) and (pointer:coarse){
+  .contact-links{display:flex;left:0;right:0;justify-content:space-evenly;gap:0}
+  .contact-links a{flex:0 0 auto;white-space:nowrap}
+}
+@media (max-width:650px){
+  /* Slight optical correction toward the center registration mark. */
+  .contact-links a:nth-child(2),.contact-links a:nth-child(3){left:-.75ch}
+}
+@media (max-width:340px){
+  .contact-links a:nth-child(2){margin-inline-end:clamp(0px,calc((340px - 100vw)*.4),24px)}
+}
+@media (max-width:310px){
+  /* Keep the outer links clear of the corner marks on very narrow screens. */
+  .contact-links{left:calc(var(--mark-inset) + var(--mark-length) + 2px);right:calc(var(--mark-inset) + var(--mark-length) + 2px);justify-content:space-between}
+}
