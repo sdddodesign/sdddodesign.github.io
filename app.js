@@ -267,7 +267,7 @@
   }
   // Use the same 260ms CSS ease curve on a single opaque canvas rather
   // than crossfading two separately clipped compositor layers.
-  function installAlternateCover(btn,base,src){
+  function installAlternateCover(btn,base,src,container=btn){
     const alternate=new Image();
     alternate.decoding='async';
     const canHover=matchMedia('(hover:hover) and (pointer:fine)');
@@ -275,7 +275,7 @@
     canvas.className='cover-mix';canvas.setAttribute('aria-hidden','true');
     const ctx=canvas.getContext('2d',{alpha:false});
     if(!ctx)return;
-    btn.append(canvas);
+    container.append(canvas);
     const duration=260;
     let amount=0,target=0,frame=0,from=0,started=0;
     const ready=()=>base.complete&&base.naturalWidth&&alternate.complete&&alternate.naturalWidth;
@@ -327,17 +327,18 @@
   // Fixed hitbox; the rounded card plane tilts, its image zooms independently.
   // Two time-based smoothing stages give continuous acceleration and braking,
   // rather than restarting a CSS transition on every pointermove.
-  function installPosterTilt(btn,media,zoom){
-    btn.classList.add('poster-tilt-card');
+  function installCoverTilt(btn,media,zoom){
+    btn.classList.add('cover-tilt-card');
+    if(zoom)btn.classList.add('has-cover-zoom');
     const surface=document.createElement('span');
-    surface.className='poster-tilt-surface';
+    surface.className='cover-tilt-surface';
     btn.append(surface);surface.append(media);
     const canHover=matchMedia('(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference)');
     const target=[0,0,0],filtered=[0,0,0],current=[0,0,0];
     let frame=0,last=0;
     const clean=()=>{
-      btn.classList.remove('is-poster-tilting');
-      for(const name of ['--poster-rx','--poster-ry','--poster-scale','--poster-perspective'])btn.style.removeProperty(name);
+      btn.classList.remove('is-cover-tilting');
+      for(const name of ['--cover-rx','--cover-ry','--cover-scale','--cover-perspective'])btn.style.removeProperty(name);
     };
     function tick(now){
       frame=0;
@@ -353,13 +354,13 @@
       }
       if(!moving){for(let i=0;i<3;i++)current[i]=filtered[i]=target[i];}
       if(!moving&&!target[2]){clean();return;}
-      btn.style.setProperty('--poster-rx',(current[0]*4).toFixed(4)+'deg');
-      btn.style.setProperty('--poster-ry',(current[1]*4).toFixed(4)+'deg');
-      if(zoom)btn.style.setProperty('--poster-scale',(1+current[2]*.04).toFixed(5));
+      btn.style.setProperty('--cover-rx',(current[0]*4).toFixed(4)+'deg');
+      btn.style.setProperty('--cover-ry',(current[1]*4).toFixed(4)+'deg');
+      if(zoom)btn.style.setProperty('--cover-scale',(1+current[2]*.04).toFixed(5));
       if(moving)frame=requestAnimationFrame(tick);
     }
     const animate=()=>{if(!frame){last=performance.now();frame=requestAnimationFrame(tick);}};
-    const reset=()=>{target.fill(0);if(frame||btn.classList.contains('is-poster-tilting'))animate();};
+    const reset=()=>{target.fill(0);if(frame||btn.classList.contains('is-cover-tilting'))animate();};
     const follow=e=>{
       if(!canHover.matches||e.pointerType!=='mouse'){reset();return;}
       const r=btn.getBoundingClientRect();
@@ -368,8 +369,8 @@
       target[0]=-unit(e.clientY,r.top,r.height);
       target[1]=unit(e.clientX,r.left,r.width);
       target[2]=1;
-      btn.style.setProperty('--poster-perspective',Math.max(900,2*Math.max(r.width,r.height))+'px');
-      btn.classList.add('is-poster-tilting');
+      btn.style.setProperty('--cover-perspective',Math.max(900,2*Math.max(r.width,r.height))+'px');
+      btn.classList.add('is-cover-tilting');
       animate();
     };
     btn.addEventListener('pointerenter',follow);
@@ -377,6 +378,7 @@
     btn.addEventListener('pointerleave',reset);
     btn.addEventListener('pointercancel',reset);
     btn.addEventListener('click',reset);
+    return surface;
   }
   function render(){
     observer.disconnect();gridVideos.forEach(v=>v.pause());gridVideos.clear();visibleVideos.clear();
@@ -390,8 +392,9 @@
       if(m.kind==='video'){media=mediaElement(m);gridVideos.add(media);}
       else{media=mediaElement(m,{thumb:true,lazy:i>=8});if(i<4)media.fetchPriority='high';}
       btn.append(media);
-      if(p.cover?.hoverSrc)installAlternateCover(btn,media,p.cover.hoverSrc);
-      if(p.category==='posters'&&(m.kind==='image'||m.kind==='video'))installPosterTilt(btn,media,m.kind==='image');
+      const tilt=(p.category==='posters'||p.category==='identity')&&(m.kind==='image'||m.kind==='video');
+      const surface=tilt?installCoverTilt(btn,media,p.category==='posters'&&m.kind==='image'):btn;
+      if(p.cover?.hoverSrc)installAlternateCover(btn,media,p.cover.hoverSrc,surface);
       btn.addEventListener('click',e=>openProject(p.id,btn,true,e.detail>0));frag.append(btn);
       return btn;
     });
