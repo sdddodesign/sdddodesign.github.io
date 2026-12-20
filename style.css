@@ -335,6 +335,12 @@ figcaption{font-size:clamp(14px,1.2vw,20px);line-height:1.4;margin-top:14px;disp
   .gallery-controls{display:none}
 }
 
+/* Four-column touch layouts share the gallery's column gap. The B40
+   rules below override this for the existing two- and three-column grids. */
+@media (hover:none) and (pointer:coarse){
+  .contact-links{gap:var(--gap)}
+}
+
 /* Approved adaptive footer B: 40 / 31 / 31 | cross | 31 / 67 / 40
    on the reference screenshot. The left half has 17 monospace characters,
    the right half 14. Split the left free space in the ratio 40:31:31.
@@ -342,7 +348,7 @@ figcaption{font-size:clamp(14px,1.2vw,20px);line-height:1.4;margin-top:14px;disp
    fixed central mark. The shorter right pair absorbs the 3ch difference.
    Percentages in the margins refer to each half-width grid area.
    Keep the original font, vertical anchor, line height and underlines. */
-@media (max-width:1050px), (hover:none) and (pointer:coarse){
+@media (max-width:1050px){
   .contact-links{
     left:0;right:0;
     grid-template-columns:repeat(2,minmax(0,1fr));gap:0;
