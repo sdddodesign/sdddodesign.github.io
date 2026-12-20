@@ -422,11 +422,71 @@
   function scheduleLayout(){cancelAnimationFrame(layoutRAF);layoutRAF=requestAnimationFrame(layout);}
   new ResizeObserver(scheduleLayout).observe(works);
   window.addEventListener('resize',scheduleLayout,{passive:true});
+  // One sticky nav, one focus order and one set of category buttons.
+  // Before docking, the nav follows its natural document position.
+  // After it has passed out of view, deliberate scroll reversal reveals it.
+  function installScrollFilters(){
+    const nav=filters[0].parentElement,anchor=document.querySelector('.filter-anchor');
+    nav.classList.add('scroll-filters');
+    const position=()=>Math.max(0,Math.min(window.scrollY,Math.max(0,document.documentElement.scrollHeight-document.documentElement.clientHeight)));
+    let last=position(),direction=0,travel=0,shown=false,animated=false,frame=0;
+    const dockTop=()=>parseFloat(getComputedStyle(nav).top)||0;
+    function update(reset=false){
+      const y=position(),delta=y-last;last=y;
+      if(reset){direction=0;travel=0;shown=false;animated=false;}
+      else if(delta!==0){
+        const next=Math.sign(delta);
+        if(next!==direction){direction=next;travel=0;}
+        travel+=Math.abs(delta);
+      }
+      const top=dockTop(),natural=anchor.getBoundingClientRect().top;
+      const height=nav.offsetHeight,gap=parseFloat(getComputedStyle(nav).marginBottom)||0;
+      const off=-top-height-gap-2;
+      const past=natural<top-0.5;
+      const beyond=natural+height<=0;
+      const keyboardFocus=nav.contains(document.activeElement)&&document.activeElement.matches(':focus-visible');
+      if(!past||activeProject){
+        shown=false;animated=false;direction=0;travel=0;
+      }else if(keyboardFocus){
+        if(!shown){shown=true;animated=beyond;}
+      }else if(beyond){
+        // Hysteresis avoids flickering from trackpads, inertial scrolling
+        // or tiny changes in direction as mobile browser chrome resizes.
+        if(direction<0&&travel>=28&&!shown){shown=true;animated=true;}
+        else if(direction>0&&travel>=18&&shown){shown=false;animated=true;}
+      }else if(!shown){
+        animated=false;
+      }else if(direction>0&&travel>=18){
+        shown=false;animated=false;
+      }
+      // A programmatic reset never starts a reveal, even on restore.
+      if(reset&&!keyboardFocus){shown=false;animated=false;}
+      const floating=past&&(shown||(animated&&beyond))&&!activeProject;
+      const offset=!past?0:shown&&!activeProject?0:animated&&beyond&&!activeProject?off:Math.max(off,natural-top);
+      nav.classList.toggle('is-docked',floating);
+      nav.classList.toggle('is-dock-animated',floating&&animated);
+      nav.classList.toggle('is-dock-offscreen',!shown&&past&&natural+height<=0);
+      nav.style.setProperty('--filter-y',offset+'px');
+    }
+    function schedule(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;update();});}
+    function reset(){if(frame){cancelAnimationFrame(frame);frame=0;}update(true);}
+    window.addEventListener('scroll',schedule,{passive:true});
+    window.addEventListener('resize',schedule,{passive:true});
+    window.visualViewport?.addEventListener('resize',schedule,{passive:true});
+    nav.addEventListener('focusin',schedule);
+    nav.addEventListener('focusout',schedule);
+    return {reset,isDocked:()=>nav.classList.contains('is-docked'),
+      scrollToStart:()=>{window.scrollTo(0,Math.max(0,window.scrollY+anchor.getBoundingClientRect().top-dockTop()));reset();}};
+  }
+  const scrollFilters=installScrollFilters();
   filters.forEach(btn=>btn.addEventListener('click',()=>{
     if(btn.dataset.filter===filter)return;
+    const docked=scrollFilters.isDocked();
     filter=btn.dataset.filter;
     filters.forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));
     render();
+    if(docked)scrollFilters.scrollToStart();
+    else scrollFilters.reset();
   }));
   function prepareSlide(p,index){
     const total=p.media.length;
@@ -497,6 +557,7 @@
       lightbox.hidden=false;
     }
     activeProject=p;slide=0;lastPointer=null;closePending=false;downAction=null;
+    scrollFilters.reset();
     if(writeHistory)history.pushState({portfolioProject:id},'', '#'+id);
     renderGallery();lightbox.focus({preventScroll:true});
   }
@@ -512,6 +573,7 @@
     portfolio.inert=false;
     document.body.style.overflow='';document.body.style.paddingRight='';
     window.scrollTo(0,scrollY);
+    scrollFilters.reset();
     restoreProjectFocus();
     opener=null;pointerOpenedProject=false;updateVideos();
   }
@@ -719,5 +781,5 @@
   window.addEventListener('hashchange',fromHash);
   document.addEventListener('visibilitychange',updateVideos);
   motion.addEventListener('change',updateVideos);
-  render();fromHash();
+  render();fromHash();scrollFilters.reset();
 })();
