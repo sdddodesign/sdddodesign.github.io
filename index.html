@@ -22,11 +22,11 @@
   <meta property="og:image:height" content="1440">
   <meta property="og:image:alt" content="Portfolio cover with diagonal typography and print registration marks">
   <title>Serge Duriagin — Graphic Designer</title>
-  <link rel="icon" href="assets/logo.png" type="image/png">
+  <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
   <link rel="preload" href="assets/fonts/GeistMono-Regular.woff" as="font" type="font/woff" crossorigin>
-  <link rel="stylesheet" href="style.css?v=hover-20261220">
+  <link rel="stylesheet" href="style.css?v=mobile-nav-20261220">
   <script defer src="projects.js"></script>
-  <script defer src="app.js?v=theme-refine-20261220"></script>
+  <script defer src="app.js?v=mobile-nav-20261220"></script>
 </head>
 <body>
   <div class="print-marks" aria-hidden="true">
@@ -45,7 +45,7 @@
             <svg class="theme-moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20.9 14.4A9.2 9.2 0 0 1 9.6 3.1 9.2 9.2 0 1 0 20.9 14.4Z"/></svg>
             <svg class="theme-sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.7"/><path d="M12 2.2v3.1M12 18.7v3.1M2.2 12h3.1M18.7 12h3.1M5.1 5.1l2.2 2.2m9.4 9.4 2.2 2.2m0-13.8-2.2 2.2m-9.4 9.4-2.2 2.2"/></svg>
           </button>
-          <img class="brand" src="assets/logo.png" alt="Serge Duriagin logo" width="64" height="64">
+          <img class="brand" src="assets/logo.svg" alt="Serge Duriagin logo" width="64" height="64">
         </div>
       </header>
       <nav class="filters" aria-label="Portfolio categories">
@@ -71,7 +71,11 @@
       <div class="side-preview previous-preview" aria-hidden="true"></div>
       <figure class="featured">
         <div class="featured-media"></div>
-        <figcaption><span id="project-title"></span><span class="slide-count" aria-live="polite" aria-atomic="true"></span></figcaption>
+        <figcaption><span id="project-title"></span><span class="slide-navigation">
+          <button type="button" class="inline-slide-control inline-previous" aria-label="Previous image"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M21 12H3M3 12l7-7M3 12l7 7"/></svg></button>
+          <span class="slide-count" aria-live="polite" aria-atomic="true"></span>
+          <button type="button" class="inline-slide-control inline-next" aria-label="Next image"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M3 12h18m0 0-7-7m7 7-7 7"/></svg></button>
+        </span></figcaption>
       </figure>
       <div class="side-preview next-preview" aria-hidden="true"></div>
     </div>

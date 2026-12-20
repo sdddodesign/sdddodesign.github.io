@@ -16,6 +16,9 @@
   const closeControl=lightbox.querySelector('.close-control');
   const prevControl=lightbox.querySelector('.previous-control');
   const nextControl=lightbox.querySelector('.next-control');
+  const inlinePrevControl=lightbox.querySelector('.inline-previous');
+  const inlineNextControl=lightbox.querySelector('.inline-next');
+  const touchNavigation=matchMedia('(hover:none) and (pointer:coarse), (max-width:1050px) and (hover:none)');
   const pointer=lightbox.querySelector('.cursor');
   const motion=matchMedia('(prefers-reduced-motion: reduce)');
   let filter='all', activeProject=null, slide=0, opener=null, touched=null, scrollY=0, lastPointer=null, closePending=false, downAction=null;
@@ -499,6 +502,14 @@
   },{passive:true});
   closeControl.addEventListener('click',()=>closeProject());
   prevControl.addEventListener('click',()=>change(-1));nextControl.addEventListener('click',()=>change(1));
+  inlinePrevControl.addEventListener('click',()=>change(-1));inlineNextControl.addEventListener('click',()=>change(1));
+  // Keep keyboard focus on the equivalent control if the input mode changes.
+  touchNavigation.addEventListener('change',()=>{
+    if(!activeProject||activeProject.media.length<2)return;
+    const focused=document.activeElement;
+    if(focused===prevControl||focused===inlinePrevControl)(touchNavigation.matches?inlinePrevControl:prevControl).focus({preventScroll:true});
+    if(focused===nextControl||focused===inlineNextControl)(touchNavigation.matches?inlineNextControl:nextControl).focus({preventScroll:true});
+  });
   const finePointer=matchMedia('(hover:hover) and (pointer:fine)');
   function containsPoint(el,x,y,padX=0,padY=0){
     if(!el)return false;
@@ -577,7 +588,7 @@
     else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();change(e.key==='ArrowLeft'?-1:1);}
     else if(e.key==='Tab'){
       pointerOpenedProject=false;
-      const focusable=activeProject.media.length>1?[closeControl,prevControl,nextControl]:[closeControl];
+      const focusable=activeProject.media.length>1?(touchNavigation.matches?[closeControl,inlinePrevControl,inlineNextControl]:[closeControl,prevControl,nextControl]):[closeControl];
       const idx=focusable.indexOf(document.activeElement);
       if(e.shiftKey&&(idx===0||idx<0)){e.preventDefault();focusable.at(-1).focus();}
       else if(!e.shiftKey&&(idx===focusable.length-1||idx<0)){e.preventDefault();focusable[0].focus();}

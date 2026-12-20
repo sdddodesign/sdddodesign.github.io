@@ -84,8 +84,8 @@ h1{font-size:clamp(22px,2.48vw,45px);font-weight:600;line-height:1.1;letter-spac
   transition:border-radius var(--button-motion),background-color 260ms ease,color 260ms ease,border-color 260ms ease;
 }
 .filters button[aria-pressed="true"]{background:var(--filter-active);border-color:var(--filter-active);color:var(--filter-active-text);border-radius:calc(var(--filter-height)/2)}
-@media(hover:hover){.filters button:not([aria-pressed="true"]):hover,.theme-toggle:hover{background:var(--hover);border-color:var(--filter-active);border-radius:calc(var(--filter-height)/2)}}
-.theme-toggle{display:grid;place-items:center;flex:none;width:var(--filter-height);height:var(--filter-height);padding:0;aspect-ratio:1}
+@media(hover:hover){.filters button:not([aria-pressed="true"]):hover,.theme-toggle:hover{background:var(--hover);border-color:var(--filter-active);border-radius:calc(var(--filter-height)/2)}.theme-toggle:hover{border-radius:50%}}
+.theme-toggle{display:grid;place-items:center;flex:none;width:var(--brand-size);height:var(--brand-size);min-height:var(--brand-size);padding:0;aspect-ratio:1}
 .theme-toggle:active{border-radius:50%}
 .theme-toggle svg{grid-area:1/1;display:block;width:clamp(20px,1.45vw,24px);height:clamp(20px,1.45vw,24px);fill:none;stroke:currentColor;stroke-width:1.25;stroke-linecap:round;stroke-linejoin:round}
 .theme-toggle .theme-sun,:root[data-theme="dark"] .theme-toggle .theme-moon{display:none}
@@ -175,6 +175,8 @@ h1{font-size:clamp(22px,2.48vw,45px);font-weight:600;line-height:1.1;letter-spac
 .featured-media video{pointer-events:none}
 figcaption{font-size:clamp(14px,1.2vw,20px);line-height:1.4;margin-top:14px;display:flex;flex-wrap:wrap;gap:8px 18px;justify-content:center;text-align:center;max-width:100%}
 .slide-count{font-variant-numeric:tabular-nums;white-space:nowrap}
+.slide-navigation{display:contents}
+.inline-slide-control{display:none}
 .side-preview{
   display:flex;align-items:center;justify-content:center;flex:0 1 24%;
   min-width:0;transform:translateY(-18px);opacity:var(--side-opacity);
@@ -243,9 +245,7 @@ figcaption{font-size:clamp(14px,1.2vw,20px);line-height:1.4;margin-top:14px;disp
 }
 /* Touch tablets in landscape also use the existing logo size for the toggle. */
 @media(max-width:1050px),(hover:none) and (pointer:coarse){
-  .theme-toggle{width:var(--brand-size);height:var(--brand-size);min-height:var(--brand-size)}
   .theme-toggle svg{width:calc(var(--brand-size)*.5);height:calc(var(--brand-size)*.5)}
-  @media(hover:hover){.theme-toggle:hover{border-radius:50%}}
 }
 @media(max-width:650px){
   :root{--columns:2;--brand-size:33px;--margin:17px;--mark-inset:7px;--mark-length:12px;--mark-bottom:13px;--gap:8px;--header-gap:43px;--footer-height:44px;--button-radius:8px;--filter-height:40px;--side-blur:5px}
@@ -309,4 +309,28 @@ figcaption{font-size:clamp(14px,1.2vw,20px);line-height:1.4;margin-top:14px;disp
     --gallery-bottom-space:54px;
     --gallery-caption-space:44px;
   }
+}
+
+
+/* Touch gallery: a centered image with a caption underneath, separate from
+   its layout box. Keep the approved image-size limits and side widths. */
+@media (hover:none) and (pointer:coarse), (max-width:1050px) and (hover:none){
+  .lightbox:not(.is-single){padding-block:0}
+  .lightbox:not(.is-single) .featured{position:relative}
+  .lightbox:not(.is-single) .side-preview{transform:none}
+  .lightbox:not(.is-single) figcaption{
+    position:absolute;top:100%;left:50%;transform:translateX(-50%);
+    width:max-content;max-width:min(92vw,620px);align-items:center;gap:0 16px;
+  }
+  .lightbox:not(.is-single) #project-title{min-width:0;overflow-wrap:anywhere}
+  .lightbox:not(.is-single) .slide-navigation{display:inline-flex;flex:none;align-items:center;gap:0}
+  .lightbox:not(.is-single) .inline-slide-control{
+    width:44px;height:44px;flex:0 0 44px;display:grid;place-items:center;
+    padding:0;border:0;background:transparent;color:#fff;pointer-events:auto;
+    cursor:pointer;touch-action:manipulation;line-height:1;
+  }
+  .inline-slide-control svg{width:1.35em;height:1.35em;fill:none;stroke:currentColor;stroke-width:1.35;stroke-linecap:round;stroke-linejoin:round}
+  .inline-slide-control:focus-visible{outline:2px solid #fff;outline-offset:-2px;border-radius:6px}
+  .inline-slide-control:active svg{opacity:.65}
+  .gallery-controls{display:none}
 }
