@@ -54,7 +54,7 @@
       const length=Math.max(stroke,Math.round(parseFloat(getComputedStyle(corners[0]).width)*dpr));
       const arm=Math.max(1,Math.round((length-stroke)/2));
       const span=stroke+2*arm;
-      const ink=getComputedStyle(marks).color;
+      const ink='#000'; // Theme color is composited by CSS, not repainted.
       const cssPx=n=>(n/dpr)+'px';
       const topInset=parseFloat(getComputedStyle(corners.find(el=>el.classList.contains('top')&&el.classList.contains('left'))).top);
       const bottomInset=parseFloat(getComputedStyle(corners.find(el=>el.classList.contains('bottom')&&el.classList.contains('left'))).bottom);
@@ -150,7 +150,7 @@
       const rect=(x,y,width,height)=>ctx.fillRect(x,y,Math.max(0,width),Math.max(0,height));
       const c=Object.fromEntries(corners.map(el=>[(el.classList.contains('top')?'top':'bottom')+(el.classList.contains('left')?'Left':'Right'),bounds(el)]));
       ctx.clearRect(0,0,w,h);
-      ctx.fillStyle=getComputedStyle(marks).color;
+      ctx.fillStyle='#000';
       ctx.globalAlpha=1;
       for(const el of corners){
         const b=bounds(el),right=el.classList.contains('right'),bottom=el.classList.contains('bottom');
@@ -219,8 +219,7 @@
     window.addEventListener('resize',()=>{deviceSize=null;schedule();},{passive:true});
     document.fonts?.ready.then(schedule);
     adaptiveMarks.addEventListener('change',schedule);
-    // Repaint the existing pixel-aligned marks with the new ink color.
-    document.documentElement.addEventListener('portfolio-theme-change',schedule);
+    // Theme transitions use CSS filters on the existing rasters; no redraw.
     watchResolution();
   }
   installPixelMarks();
@@ -228,7 +227,16 @@
     const root=document.documentElement,button=document.querySelector('.theme-toggle');
     const themeColor=document.querySelector('meta[name="theme-color"]');
     if(!button)return;
+    let themeTimer=0;
     function applyTheme(dark,save){
+      if(dark!==(root.dataset.theme==='dark')){
+        clearTimeout(themeTimer);
+        root.classList.add('is-theme-changing');
+        const duration=parseFloat(getComputedStyle(root).getPropertyValue('--theme-duration'))||680;
+        // Keep the shared color timing through the end of each transition,
+        // including a quick reversal. Hover timing is then restored.
+        themeTimer=setTimeout(()=>root.classList.remove('is-theme-changing'),duration+80);
+      }
       if(dark)root.dataset.theme='dark';else delete root.dataset.theme;
       button.setAttribute('aria-pressed',String(dark));
       button.title=dark?'Switch to light mode':'Switch to dark mode';
