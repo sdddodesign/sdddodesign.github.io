@@ -101,6 +101,15 @@ h1{font-size:clamp(22px,2.48vw,45px);font-weight:600;line-height:1.1;letter-spac
   .work[data-cover-tone="light"]:hover img{filter:invert(1)}
   .work[data-cover-tone="dark"]:hover img{filter:invert(0)}
 }
+/* Original artist-supplied alternate for the more complex Overthink mark. */
+.work .cover-hover{
+  display:none;position:absolute;inset:0;opacity:0;
+  pointer-events:none;transition:opacity 260ms ease;
+}
+@media(hover:hover) and (pointer:fine){
+  .work .cover-hover{display:block}
+  .work:hover .cover-hover.is-ready{opacity:1}
+}
 /* No pale matte behind fractional, rounded image edges in dark mode.
    Preserve object-fit and the original image pixels. */
 .work img,.work video{background:transparent}

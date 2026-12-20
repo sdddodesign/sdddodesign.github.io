@@ -168,7 +168,16 @@ window.PORTFOLIO = {
           "height": 3000,
           "original": "#2 ипжк 4.jpg"
         }
-      ]
+      ],
+      "cover": {
+        "kind": "image",
+        "src": "assets/works/i02/01.webp",
+        "thumb": "assets/works/i02/01-thumb.webp",
+        "width": 2000,
+        "height": 3000,
+        "original": "#2 ипжк 1.jpg",
+        "tone": "light"
+      }
     },
     {
       "id": "i03",
@@ -708,7 +717,8 @@ window.PORTFOLIO = {
         "width": 2000,
         "height": 3000,
         "original": "#15 Overthink 0.jpg",
-        "tone": "light"
+        "tone": "light",
+        "hoverSrc": "assets/works/i15/cover-hover.jpg"
       }
     },
     {

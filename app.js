@@ -273,10 +273,20 @@
       const btn=document.createElement('button');btn.type='button';btn.className='work';btn.dataset.project=p.id;
       btn.setAttribute('aria-label',p.title+' — open project');
       const m=p.cover||p.media[0];let media;
-      if(p.cover?.tone)btn.dataset.coverTone=p.cover.tone;
+      if(p.cover?.tone&&!p.cover.hoverSrc)btn.dataset.coverTone=p.cover.tone;
       if(m.kind==='video'){media=mediaElement(m);gridVideos.add(media);}
       else{media=mediaElement(m,{thumb:true,lazy:i>=8});if(i<4)media.fetchPriority='high';}
-      btn.append(media);btn.addEventListener('click',e=>openProject(p.id,btn,true,e.detail>0));frag.append(btn);
+      btn.append(media);
+      // A supplied alternate cover overrides automatic RGB inversion.
+      if(p.cover?.hoverSrc){
+        const alternate=document.createElement('img');
+        alternate.className='cover-hover';alternate.alt='';alternate.setAttribute('aria-hidden','true');
+        alternate.width=m.width;alternate.height=m.height;alternate.draggable=false;
+        alternate.decoding='async';alternate.loading='lazy';
+        alternate.addEventListener('load',()=>alternate.classList.add('is-ready'),{once:true});
+        alternate.src=p.cover.hoverSrc;btn.append(alternate);
+      }
+      btn.addEventListener('click',e=>openProject(p.id,btn,true,e.detail>0));frag.append(btn);
       return btn;
     });
     works.replaceChildren(frag);
