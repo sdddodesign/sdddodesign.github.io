@@ -327,10 +327,11 @@
   // Fixed hitbox; the rounded card plane tilts, its image zooms independently.
   // Two time-based smoothing stages give continuous acceleration and braking,
   // rather than restarting a CSS transition on every pointermove.
-  function installPosterTilt(btn,img){
+  function installPosterTilt(btn,media,zoom){
+    btn.classList.add('poster-tilt-card');
     const surface=document.createElement('span');
     surface.className='poster-tilt-surface';
-    btn.append(surface);surface.append(img);
+    btn.append(surface);surface.append(media);
     const canHover=matchMedia('(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference)');
     const target=[0,0,0],filtered=[0,0,0],current=[0,0,0];
     let frame=0,last=0;
@@ -354,7 +355,7 @@
       if(!moving&&!target[2]){clean();return;}
       btn.style.setProperty('--poster-rx',(current[0]*4).toFixed(4)+'deg');
       btn.style.setProperty('--poster-ry',(current[1]*4).toFixed(4)+'deg');
-      btn.style.setProperty('--poster-scale',(1+current[2]*.04).toFixed(5));
+      if(zoom)btn.style.setProperty('--poster-scale',(1+current[2]*.04).toFixed(5));
       if(moving)frame=requestAnimationFrame(tick);
     }
     const animate=()=>{if(!frame){last=performance.now();frame=requestAnimationFrame(tick);}};
@@ -390,7 +391,7 @@
       else{media=mediaElement(m,{thumb:true,lazy:i>=8});if(i<4)media.fetchPriority='high';}
       btn.append(media);
       if(p.cover?.hoverSrc)installAlternateCover(btn,media,p.cover.hoverSrc);
-      if(p.id==='p01'&&m.kind==='image')installPosterTilt(btn,media);
+      if(p.category==='posters'&&(m.kind==='image'||m.kind==='video'))installPosterTilt(btn,media,m.kind==='image');
       btn.addEventListener('click',e=>openProject(p.id,btn,true,e.detail>0));frag.append(btn);
       return btn;
     });
