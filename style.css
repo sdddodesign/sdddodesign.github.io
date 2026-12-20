@@ -93,11 +93,21 @@ h1{font-size:clamp(22px,2.48vw,45px);font-weight:600;line-height:1.1;letter-spac
 .works{position:relative;width:100%;min-height:200px}
 .work{display:block;position:absolute;top:0;left:0;background:transparent;border:0;padding:0;overflow:hidden;cursor:pointer;border-radius:var(--card-radius);text-align:left;color:inherit}
 .work img,.work video{display:block;width:100%;height:100%;object-fit:contain}
-/* Trial only: Future is Fluid. One transformed image, one fixed rounded clip. */
+/* Trial only: Future is Fluid. The hitbox never moves; its rounded
+   surface tilts as one plane, with a 4% zoom inside the perimeter. */
+.work[data-project="p01"] > .poster-tilt-surface{display:contents}
 @media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
-  .work[data-project="p01"] > img{transition:transform 260ms ease;transform-origin:center}
-  .work[data-project="p01"].is-poster-parallax > img{
-    transform:translate3d(var(--poster-x,0%),var(--poster-y,0%),0) scale(1.04)
+  .work[data-project="p01"]{overflow:visible}
+  .work[data-project="p01"] > .poster-tilt-surface{
+    display:block;width:100%;height:100%;overflow:hidden;border-radius:inherit;
+    transform-origin:center;pointer-events:none
+  }
+  .work[data-project="p01"].is-poster-tilting > .poster-tilt-surface{
+    transform:perspective(var(--poster-perspective,1000px)) rotateX(var(--poster-rx,0deg)) rotateY(var(--poster-ry,0deg));
+    will-change:transform
+  }
+  .work[data-project="p01"].is-poster-tilting > .poster-tilt-surface > img{
+    transform:scale(var(--poster-scale,1));transform-origin:center;will-change:transform
   }
 }
 /* Identity covers are independent of the lightbox. Full RGB inversion

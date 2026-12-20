@@ -324,24 +324,52 @@
     alternate.addEventListener('load',sync,{once:true});
     alternate.src=src;
   }
-  // Desktop-only trial for the first poster. Keep its card and lightbox unchanged.
-  function installPosterParallax(btn){
+  // Fixed hitbox; the rounded card plane tilts, its image zooms independently.
+  // Two time-based smoothing stages give continuous acceleration and braking,
+  // rather than restarting a CSS transition on every pointermove.
+  function installPosterTilt(btn,img){
+    const surface=document.createElement('span');
+    surface.className='poster-tilt-surface';
+    btn.append(surface);surface.append(img);
     const canHover=matchMedia('(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference)');
-    const reset=()=>{
-      btn.classList.remove('is-poster-parallax');
-      btn.style.removeProperty('--poster-x');
-      btn.style.removeProperty('--poster-y');
+    const target=[0,0,0],filtered=[0,0,0],current=[0,0,0];
+    let frame=0,last=0;
+    const clean=()=>{
+      btn.classList.remove('is-poster-tilting');
+      for(const name of ['--poster-rx','--poster-ry','--poster-scale','--poster-perspective'])btn.style.removeProperty(name);
     };
+    function tick(now){
+      frame=0;
+      if(!btn.isConnected)return;
+      if(!canHover.matches){target.fill(0);filtered.fill(0);current.fill(0);clean();return;}
+      const dt=Math.max(0,Math.min(50,now-last));last=now;
+      const k=1-Math.exp(-dt/(target[2]?96:116));
+      let moving=false;
+      for(let i=0;i<3;i++){
+        filtered[i]+=(target[i]-filtered[i])*k;
+        current[i]+=(filtered[i]-current[i])*k;
+        if(Math.abs(target[i]-current[i])>.0008||Math.abs(target[i]-filtered[i])>.0008)moving=true;
+      }
+      if(!moving){for(let i=0;i<3;i++)current[i]=filtered[i]=target[i];}
+      if(!moving&&!target[2]){clean();return;}
+      btn.style.setProperty('--poster-rx',(current[0]*4).toFixed(4)+'deg');
+      btn.style.setProperty('--poster-ry',(current[1]*4).toFixed(4)+'deg');
+      btn.style.setProperty('--poster-scale',(1+current[2]*.04).toFixed(5));
+      if(moving)frame=requestAnimationFrame(tick);
+    }
+    const animate=()=>{if(!frame){last=performance.now();frame=requestAnimationFrame(tick);}};
+    const reset=()=>{target.fill(0);if(frame||btn.classList.contains('is-poster-tilting'))animate();};
     const follow=e=>{
       if(!canHover.matches||e.pointerType!=='mouse'){reset();return;}
       const r=btn.getBoundingClientRect();
       if(!r.width||!r.height){reset();return;}
-      // Scale provides 2% overscan on each side; cap drift at 1.4% to
-      // keep the underlying card and its rounded edges fully covered.
-      const position=(v,start,size)=>(Math.max(-1,Math.min(1,2*(v-start)/size-1))*1.4).toFixed(3)+'%';
-      btn.style.setProperty('--poster-x',position(e.clientX,r.left,r.width));
-      btn.style.setProperty('--poster-y',position(e.clientY,r.top,r.height));
-      btn.classList.add('is-poster-parallax');
+      const unit=(v,start,size)=>Math.max(-1,Math.min(1,2*(v-start)/size-1));
+      target[0]=-unit(e.clientY,r.top,r.height);
+      target[1]=unit(e.clientX,r.left,r.width);
+      target[2]=1;
+      btn.style.setProperty('--poster-perspective',Math.max(900,2*Math.max(r.width,r.height))+'px');
+      btn.classList.add('is-poster-tilting');
+      animate();
     };
     btn.addEventListener('pointerenter',follow);
     btn.addEventListener('pointermove',follow);
@@ -362,7 +390,7 @@
       else{media=mediaElement(m,{thumb:true,lazy:i>=8});if(i<4)media.fetchPriority='high';}
       btn.append(media);
       if(p.cover?.hoverSrc)installAlternateCover(btn,media,p.cover.hoverSrc);
-      if(p.id==='p01'&&m.kind==='image')installPosterParallax(btn);
+      if(p.id==='p01'&&m.kind==='image')installPosterTilt(btn,media);
       btn.addEventListener('click',e=>openProject(p.id,btn,true,e.detail>0));frag.append(btn);
       return btn;
     });
