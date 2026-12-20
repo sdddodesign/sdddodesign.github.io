@@ -171,11 +171,11 @@ window.PORTFOLIO = {
       ],
       "cover": {
         "kind": "image",
-        "src": "assets/works/i02/01.webp",
-        "thumb": "assets/works/i02/01-thumb.webp",
+        "src": "assets/works/i02/00.webp",
+        "thumb": "assets/works/i02/00-thumb.webp",
         "width": 2000,
         "height": 3000,
-        "original": "#2 ипжк 1.jpg",
+        "original": "#2 ипжк 0.jpg",
         "tone": "light"
       }
     },
