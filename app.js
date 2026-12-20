@@ -324,6 +324,31 @@
     alternate.addEventListener('load',sync,{once:true});
     alternate.src=src;
   }
+  // Desktop-only trial for the first poster. Keep its card and lightbox unchanged.
+  function installPosterParallax(btn){
+    const canHover=matchMedia('(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference)');
+    const reset=()=>{
+      btn.classList.remove('is-poster-parallax');
+      btn.style.removeProperty('--poster-x');
+      btn.style.removeProperty('--poster-y');
+    };
+    const follow=e=>{
+      if(!canHover.matches||e.pointerType!=='mouse'){reset();return;}
+      const r=btn.getBoundingClientRect();
+      if(!r.width||!r.height){reset();return;}
+      // Scale provides 2% overscan on each side; cap drift at 1.4% to
+      // keep the underlying card and its rounded edges fully covered.
+      const position=(v,start,size)=>(Math.max(-1,Math.min(1,2*(v-start)/size-1))*1.4).toFixed(3)+'%';
+      btn.style.setProperty('--poster-x',position(e.clientX,r.left,r.width));
+      btn.style.setProperty('--poster-y',position(e.clientY,r.top,r.height));
+      btn.classList.add('is-poster-parallax');
+    };
+    btn.addEventListener('pointerenter',follow);
+    btn.addEventListener('pointermove',follow);
+    btn.addEventListener('pointerleave',reset);
+    btn.addEventListener('pointercancel',reset);
+    btn.addEventListener('click',reset);
+  }
   function render(){
     observer.disconnect();gridVideos.forEach(v=>v.pause());gridVideos.clear();visibleVideos.clear();
     const frag=document.createDocumentFragment();
@@ -337,6 +362,7 @@
       else{media=mediaElement(m,{thumb:true,lazy:i>=8});if(i<4)media.fetchPriority='high';}
       btn.append(media);
       if(p.cover?.hoverSrc)installAlternateCover(btn,media,p.cover.hoverSrc);
+      if(p.id==='p01'&&m.kind==='image')installPosterParallax(btn);
       btn.addEventListener('click',e=>openProject(p.id,btn,true,e.detail>0));frag.append(btn);
       return btn;
     });
