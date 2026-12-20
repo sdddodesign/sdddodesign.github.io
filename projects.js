@@ -9,14 +9,6 @@ window.PORTFOLIO = {
       "media": [
         {
           "kind": "image",
-          "src": "assets/works/i01/00.webp",
-          "thumb": "assets/works/i01/00-thumb.webp",
-          "width": 2000,
-          "height": 3000,
-          "original": "#1 9P 0.jpg"
-        },
-        {
-          "kind": "image",
           "src": "assets/works/i01/01.webp",
           "thumb": "assets/works/i01/01-thumb.webp",
           "width": 2000,
@@ -127,7 +119,16 @@ window.PORTFOLIO = {
           "height": 3000,
           "original": "#1 9P 14.jpg"
         }
-      ]
+      ],
+      "cover": {
+        "kind": "image",
+        "src": "assets/works/i01/00.webp",
+        "thumb": "assets/works/i01/00-thumb.webp",
+        "width": 2000,
+        "height": 3000,
+        "original": "#1 9P 0.jpg",
+        "tone": "light"
+      }
     },
     {
       "id": "i02",
@@ -207,7 +208,16 @@ window.PORTFOLIO = {
           "height": 3000,
           "original": "#3 Princess of knights 4.jpg"
         }
-      ]
+      ],
+      "cover": {
+        "kind": "image",
+        "src": "assets/works/i03/01.webp",
+        "thumb": "assets/works/i03/01-thumb.webp",
+        "width": 2000,
+        "height": 3000,
+        "original": "#3 Princess of knights 1.jpg",
+        "tone": "light"
+      }
     },
     {
       "id": "i04",
@@ -215,14 +225,6 @@ window.PORTFOLIO = {
       "rank": 4,
       "title": "IDL Fam",
       "media": [
-        {
-          "kind": "image",
-          "src": "assets/works/i04/00.webp",
-          "thumb": "assets/works/i04/00-thumb.webp",
-          "width": 2000,
-          "height": 3000,
-          "original": "#4 IDL Fam 0.jpg"
-        },
         {
           "kind": "image",
           "src": "assets/works/i04/01.webp",
@@ -255,7 +257,16 @@ window.PORTFOLIO = {
           "height": 3000,
           "original": "#4 IDL Fam 4.jpg"
         }
-      ]
+      ],
+      "cover": {
+        "kind": "image",
+        "src": "assets/works/i04/00.webp",
+        "thumb": "assets/works/i04/00-thumb.webp",
+        "width": 2000,
+        "height": 3000,
+        "original": "#4 IDL Fam 0.jpg",
+        "tone": "dark"
+      }
     },
     {
       "id": "i05",
@@ -263,14 +274,6 @@ window.PORTFOLIO = {
       "rank": 5,
       "title": "Kultura",
       "media": [
-        {
-          "kind": "image",
-          "src": "assets/works/i05/00.webp",
-          "thumb": "assets/works/i05/00-thumb.webp",
-          "width": 2000,
-          "height": 3000,
-          "original": "#5 Kultura 0.jpg"
-        },
         {
           "kind": "image",
           "src": "assets/works/i05/01.webp",
@@ -311,7 +314,16 @@ window.PORTFOLIO = {
           "height": 3000,
           "original": "#5 Kultura 5.jpg"
         }
-      ]
+      ],
+      "cover": {
+        "kind": "image",
+        "src": "assets/works/i05/00.webp",
+        "thumb": "assets/works/i05/00-thumb.webp",
+        "width": 2000,
+        "height": 3000,
+        "original": "#5 Kultura 0.jpg",
+        "tone": "light"
+      }
     },
     {
       "id": "i06",
@@ -319,14 +331,6 @@ window.PORTFOLIO = {
       "rank": 6,
       "title": "Objct",
       "media": [
-        {
-          "kind": "image",
-          "src": "assets/works/i06/00.webp",
-          "thumb": "assets/works/i06/00-thumb.webp",
-          "width": 2000,
-          "height": 3000,
-          "original": "#6 Objct 0.jpg"
-        },
         {
           "kind": "image",
           "src": "assets/works/i06/01.webp",
@@ -343,7 +347,16 @@ window.PORTFOLIO = {
           "height": 3000,
           "original": "#6 Objct 2.jpg"
         }
-      ]
+      ],
+      "cover": {
+        "kind": "image",
+        "src": "assets/works/i06/00.webp",
+        "thumb": "assets/works/i06/00-thumb.webp",
+        "width": 2000,
+        "height": 3000,
+        "original": "#6 Objct 0.jpg",
+        "tone": "light"
+      }
     },
     {
       "id": "i07",
@@ -351,14 +364,6 @@ window.PORTFOLIO = {
       "rank": 7,
       "title": "Полоса материи",
       "media": [
-        {
-          "kind": "image",
-          "src": "assets/works/i07/00.webp",
-          "thumb": "assets/works/i07/00-thumb.webp",
-          "width": 2000,
-          "height": 3000,
-          "original": "#7 Полоса материи 0.jpg"
-        },
         {
           "kind": "image",
           "src": "assets/works/i07/01.webp",
@@ -431,7 +436,16 @@ window.PORTFOLIO = {
           "height": 3000,
           "original": "#7 Полоса материи 9.jpg"
         }
-      ]
+      ],
+      "cover": {
+        "kind": "image",
+        "src": "assets/works/i07/00.webp",
+        "thumb": "assets/works/i07/00-thumb.webp",
+        "width": 2000,
+        "height": 3000,
+        "original": "#7 Полоса материи 0.jpg",
+        "tone": "light"
+      }
     },
     {
       "id": "i08",
@@ -441,21 +455,22 @@ window.PORTFOLIO = {
       "media": [
         {
           "kind": "image",
-          "src": "assets/works/i08/00.webp",
-          "thumb": "assets/works/i08/00-thumb.webp",
-          "width": 2000,
-          "height": 3000,
-          "original": "#8 MIJ 0.jpg"
-        },
-        {
-          "kind": "image",
           "src": "assets/works/i08/01.webp",
           "thumb": "assets/works/i08/01-thumb.webp",
           "width": 2000,
           "height": 3000,
           "original": "#8 MIJ.jpg"
         }
-      ]
+      ],
+      "cover": {
+        "kind": "image",
+        "src": "assets/works/i08/00.webp",
+        "thumb": "assets/works/i08/00-thumb.webp",
+        "width": 2000,
+        "height": 3000,
+        "original": "#8 MIJ 0.jpg",
+        "tone": "dark"
+      }
     },
     {
       "id": "i09",
@@ -465,21 +480,22 @@ window.PORTFOLIO = {
       "media": [
         {
           "kind": "image",
-          "src": "assets/works/i09/00.webp",
-          "thumb": "assets/works/i09/00-thumb.webp",
-          "width": 2000,
-          "height": 3000,
-          "original": "#9 Crisby 0.jpg"
-        },
-        {
-          "kind": "image",
           "src": "assets/works/i09/01.webp",
           "thumb": "assets/works/i09/01-thumb.webp",
           "width": 2000,
           "height": 3000,
           "original": "#9 Crisby.jpg"
         }
-      ]
+      ],
+      "cover": {
+        "kind": "image",
+        "src": "assets/works/i09/00.webp",
+        "thumb": "assets/works/i09/00-thumb.webp",
+        "width": 2000,
+        "height": 3000,
+        "original": "#9 Crisby 0.jpg",
+        "tone": "light"
+      }
     },
     {
       "id": "i10",
@@ -487,14 +503,6 @@ window.PORTFOLIO = {
       "rank": 10,
       "title": "Мельница",
       "media": [
-        {
-          "kind": "image",
-          "src": "assets/works/i10/00.webp",
-          "thumb": "assets/works/i10/00-thumb.webp",
-          "width": 2000,
-          "height": 3000,
-          "original": "#10 Мельница 0.jpg"
-        },
         {
           "kind": "image",
           "src": "assets/works/i10/01.webp",
@@ -551,7 +559,16 @@ window.PORTFOLIO = {
           "height": 3000,
           "original": "#10 Мельница 7.jpg"
         }
-      ]
+      ],
+      "cover": {
+        "kind": "image",
+        "src": "assets/works/i10/00.webp",
+        "thumb": "assets/works/i10/00-thumb.webp",
+        "width": 2000,
+        "height": 3000,
+        "original": "#10 Мельница 0.jpg",
+        "tone": "light"
+      }
     },
     {
       "id": "i11",
@@ -561,21 +578,22 @@ window.PORTFOLIO = {
       "media": [
         {
           "kind": "image",
-          "src": "assets/works/i11/00.webp",
-          "thumb": "assets/works/i11/00-thumb.webp",
-          "width": 2000,
-          "height": 3000,
-          "original": "#11 й 0.jpg"
-        },
-        {
-          "kind": "image",
           "src": "assets/works/i11/01.webp",
           "thumb": "assets/works/i11/01-thumb.webp",
           "width": 2000,
           "height": 3000,
           "original": "#11 й.jpg"
         }
-      ]
+      ],
+      "cover": {
+        "kind": "image",
+        "src": "assets/works/i11/00.webp",
+        "thumb": "assets/works/i11/00-thumb.webp",
+        "width": 2000,
+        "height": 3000,
+        "original": "#11 й 0.jpg",
+        "tone": "light"
+      }
     },
     {
       "id": "i12",
@@ -583,14 +601,6 @@ window.PORTFOLIO = {
       "rank": 12,
       "title": "Light House",
       "media": [
-        {
-          "kind": "image",
-          "src": "assets/works/i12/00.webp",
-          "thumb": "assets/works/i12/00-thumb.webp",
-          "width": 2000,
-          "height": 3000,
-          "original": "#12 Light House 0.jpg"
-        },
         {
           "kind": "image",
           "src": "assets/works/i12/01.webp",
@@ -607,7 +617,16 @@ window.PORTFOLIO = {
           "height": 3000,
           "original": "#12 Light House 2.jpg"
         }
-      ]
+      ],
+      "cover": {
+        "kind": "image",
+        "src": "assets/works/i12/00.webp",
+        "thumb": "assets/works/i12/00-thumb.webp",
+        "width": 2000,
+        "height": 3000,
+        "original": "#12 Light House 0.jpg",
+        "tone": "light"
+      }
     },
     {
       "id": "i13",
@@ -617,21 +636,22 @@ window.PORTFOLIO = {
       "media": [
         {
           "kind": "image",
-          "src": "assets/works/i13/00.webp",
-          "thumb": "assets/works/i13/00-thumb.webp",
-          "width": 2000,
-          "height": 3000,
-          "original": "#13 ORLV FPV 0.jpg"
-        },
-        {
-          "kind": "image",
           "src": "assets/works/i13/01.webp",
           "thumb": "assets/works/i13/01-thumb.webp",
           "width": 2000,
           "height": 3000,
           "original": "#13 ORLV FPV.jpg"
         }
-      ]
+      ],
+      "cover": {
+        "kind": "image",
+        "src": "assets/works/i13/00.webp",
+        "thumb": "assets/works/i13/00-thumb.webp",
+        "width": 2000,
+        "height": 3000,
+        "original": "#13 ORLV FPV 0.jpg",
+        "tone": "dark"
+      }
     },
     {
       "id": "i14",
@@ -639,14 +659,6 @@ window.PORTFOLIO = {
       "rank": 14,
       "title": "Vinqy",
       "media": [
-        {
-          "kind": "image",
-          "src": "assets/works/i14/00.webp",
-          "thumb": "assets/works/i14/00-thumb.webp",
-          "width": 2000,
-          "height": 3000,
-          "original": "#14 Vinqy 0.jpg"
-        },
         {
           "kind": "image",
           "src": "assets/works/i14/01.webp",
@@ -663,7 +675,16 @@ window.PORTFOLIO = {
           "height": 3000,
           "original": "#14 Vinqy 2.jpg"
         }
-      ]
+      ],
+      "cover": {
+        "kind": "image",
+        "src": "assets/works/i14/00.webp",
+        "thumb": "assets/works/i14/00-thumb.webp",
+        "width": 2000,
+        "height": 3000,
+        "original": "#14 Vinqy 0.jpg",
+        "tone": "light"
+      }
     },
     {
       "id": "i15",
@@ -673,21 +694,22 @@ window.PORTFOLIO = {
       "media": [
         {
           "kind": "image",
-          "src": "assets/works/i15/00.webp",
-          "thumb": "assets/works/i15/00-thumb.webp",
-          "width": 2000,
-          "height": 3000,
-          "original": "#15 Overthink 0.jpg"
-        },
-        {
-          "kind": "image",
           "src": "assets/works/i15/01.webp",
           "thumb": "assets/works/i15/01-thumb.webp",
           "width": 2000,
           "height": 3000,
           "original": "#15 Overthink.jpg"
         }
-      ]
+      ],
+      "cover": {
+        "kind": "image",
+        "src": "assets/works/i15/00.webp",
+        "thumb": "assets/works/i15/00-thumb.webp",
+        "width": 2000,
+        "height": 3000,
+        "original": "#15 Overthink 0.jpg",
+        "tone": "light"
+      }
     },
     {
       "id": "i16",
@@ -697,21 +719,22 @@ window.PORTFOLIO = {
       "media": [
         {
           "kind": "image",
-          "src": "assets/works/i16/00.webp",
-          "thumb": "assets/works/i16/00-thumb.webp",
-          "width": 2000,
-          "height": 3000,
-          "original": "#16 Rilon 0.jpg"
-        },
-        {
-          "kind": "image",
           "src": "assets/works/i16/01.webp",
           "thumb": "assets/works/i16/01-thumb.webp",
           "width": 2000,
           "height": 3000,
           "original": "#16 Rilon.jpg"
         }
-      ]
+      ],
+      "cover": {
+        "kind": "image",
+        "src": "assets/works/i16/00.webp",
+        "thumb": "assets/works/i16/00-thumb.webp",
+        "width": 2000,
+        "height": 3000,
+        "original": "#16 Rilon 0.jpg",
+        "tone": "dark"
+      }
     },
     {
       "id": "i17",
@@ -721,21 +744,22 @@ window.PORTFOLIO = {
       "media": [
         {
           "kind": "image",
-          "src": "assets/works/i17/00.webp",
-          "thumb": "assets/works/i17/00-thumb.webp",
-          "width": 2000,
-          "height": 3000,
-          "original": "#17 T 0.jpg"
-        },
-        {
-          "kind": "image",
           "src": "assets/works/i17/01.webp",
           "thumb": "assets/works/i17/01-thumb.webp",
           "width": 2000,
           "height": 3000,
           "original": "#17 T.jpg"
         }
-      ]
+      ],
+      "cover": {
+        "kind": "image",
+        "src": "assets/works/i17/00.webp",
+        "thumb": "assets/works/i17/00-thumb.webp",
+        "width": 2000,
+        "height": 3000,
+        "original": "#17 T 0.jpg",
+        "tone": "dark"
+      }
     },
     {
       "id": "i18",
@@ -743,14 +767,6 @@ window.PORTFOLIO = {
       "rank": 18,
       "title": "Планетарий",
       "media": [
-        {
-          "kind": "image",
-          "src": "assets/works/i18/00.webp",
-          "thumb": "assets/works/i18/00-thumb.webp",
-          "width": 2000,
-          "height": 3000,
-          "original": "#18 Планетарий 0.jpg"
-        },
         {
           "kind": "image",
           "src": "assets/works/i18/01.webp",
@@ -767,7 +783,16 @@ window.PORTFOLIO = {
           "height": 3000,
           "original": "#18 Планетарий 2.jpg"
         }
-      ]
+      ],
+      "cover": {
+        "kind": "image",
+        "src": "assets/works/i18/00.webp",
+        "thumb": "assets/works/i18/00-thumb.webp",
+        "width": 2000,
+        "height": 3000,
+        "original": "#18 Планетарий 0.jpg",
+        "tone": "dark"
+      }
     },
     {
       "id": "i19",
@@ -777,21 +802,22 @@ window.PORTFOLIO = {
       "media": [
         {
           "kind": "image",
-          "src": "assets/works/i19/00.webp",
-          "thumb": "assets/works/i19/00-thumb.webp",
-          "width": 2000,
-          "height": 3000,
-          "original": "#19 Polza 0.jpg"
-        },
-        {
-          "kind": "image",
           "src": "assets/works/i19/01.webp",
           "thumb": "assets/works/i19/01-thumb.webp",
           "width": 2000,
           "height": 3000,
           "original": "#19 Polza.jpg"
         }
-      ]
+      ],
+      "cover": {
+        "kind": "image",
+        "src": "assets/works/i19/00.webp",
+        "thumb": "assets/works/i19/00-thumb.webp",
+        "width": 2000,
+        "height": 3000,
+        "original": "#19 Polza 0.jpg",
+        "tone": "light"
+      }
     },
     {
       "id": "i20",
@@ -799,14 +825,6 @@ window.PORTFOLIO = {
       "rank": 20,
       "title": "югпи",
       "media": [
-        {
-          "kind": "image",
-          "src": "assets/works/i20/00.webp",
-          "thumb": "assets/works/i20/00-thumb.webp",
-          "width": 2000,
-          "height": 3000,
-          "original": "#20 югпи 0.jpg"
-        },
         {
           "kind": "image",
           "src": "assets/works/i20/01.webp",
@@ -823,7 +841,16 @@ window.PORTFOLIO = {
           "height": 3000,
           "original": "#20 югпи 2.jpg"
         }
-      ]
+      ],
+      "cover": {
+        "kind": "image",
+        "src": "assets/works/i20/00.webp",
+        "thumb": "assets/works/i20/00-thumb.webp",
+        "width": 2000,
+        "height": 3000,
+        "original": "#20 югпи 0.jpg",
+        "tone": "light"
+      }
     },
     {
       "id": "i21",
@@ -833,21 +860,22 @@ window.PORTFOLIO = {
       "media": [
         {
           "kind": "image",
-          "src": "assets/works/i21/00.webp",
-          "thumb": "assets/works/i21/00-thumb.webp",
-          "width": 2000,
-          "height": 3000,
-          "original": "#21 Приют 11 0.jpg"
-        },
-        {
-          "kind": "image",
           "src": "assets/works/i21/01.webp",
           "thumb": "assets/works/i21/01-thumb.webp",
           "width": 2000,
           "height": 3000,
           "original": "#21 Приют 11.jpg"
         }
-      ]
+      ],
+      "cover": {
+        "kind": "image",
+        "src": "assets/works/i21/00.webp",
+        "thumb": "assets/works/i21/00-thumb.webp",
+        "width": 2000,
+        "height": 3000,
+        "original": "#21 Приют 11 0.jpg",
+        "tone": "light"
+      }
     },
     {
       "id": "i22",
@@ -857,21 +885,22 @@ window.PORTFOLIO = {
       "media": [
         {
           "kind": "image",
-          "src": "assets/works/i22/00.webp",
-          "thumb": "assets/works/i22/00-thumb.webp",
-          "width": 2000,
-          "height": 3000,
-          "original": "#22 e 0.jpg"
-        },
-        {
-          "kind": "image",
           "src": "assets/works/i22/01.webp",
           "thumb": "assets/works/i22/01-thumb.webp",
           "width": 2000,
           "height": 3000,
           "original": "#22 e.jpg"
         }
-      ]
+      ],
+      "cover": {
+        "kind": "image",
+        "src": "assets/works/i22/00.webp",
+        "thumb": "assets/works/i22/00-thumb.webp",
+        "width": 2000,
+        "height": 3000,
+        "original": "#22 e 0.jpg",
+        "tone": "light"
+      }
     },
     {
       "id": "i23",
@@ -881,21 +910,22 @@ window.PORTFOLIO = {
       "media": [
         {
           "kind": "image",
-          "src": "assets/works/i23/00.webp",
-          "thumb": "assets/works/i23/00-thumb.webp",
-          "width": 2000,
-          "height": 3000,
-          "original": "#23 Moonty 0.jpg"
-        },
-        {
-          "kind": "image",
           "src": "assets/works/i23/01.webp",
           "thumb": "assets/works/i23/01-thumb.webp",
           "width": 2000,
           "height": 3000,
           "original": "#23 Moonty.jpg"
         }
-      ]
+      ],
+      "cover": {
+        "kind": "image",
+        "src": "assets/works/i23/00.webp",
+        "thumb": "assets/works/i23/00-thumb.webp",
+        "width": 2000,
+        "height": 3000,
+        "original": "#23 Moonty 0.jpg",
+        "tone": "dark"
+      }
     },
     {
       "id": "i24",
@@ -905,21 +935,22 @@ window.PORTFOLIO = {
       "media": [
         {
           "kind": "image",
-          "src": "assets/works/i24/00.webp",
-          "thumb": "assets/works/i24/00-thumb.webp",
-          "width": 2000,
-          "height": 3000,
-          "original": "#24 Sabsales 0.jpg"
-        },
-        {
-          "kind": "image",
           "src": "assets/works/i24/01.webp",
           "thumb": "assets/works/i24/01-thumb.webp",
           "width": 2000,
           "height": 3000,
           "original": "#24 Sabsales.jpg"
         }
-      ]
+      ],
+      "cover": {
+        "kind": "image",
+        "src": "assets/works/i24/00.webp",
+        "thumb": "assets/works/i24/00-thumb.webp",
+        "width": 2000,
+        "height": 3000,
+        "original": "#24 Sabsales 0.jpg",
+        "tone": "dark"
+      }
     },
     {
       "id": "i25",
@@ -927,14 +958,6 @@ window.PORTFOLIO = {
       "rank": 25,
       "title": "мб",
       "media": [
-        {
-          "kind": "image",
-          "src": "assets/works/i25/00.webp",
-          "thumb": "assets/works/i25/00-thumb.webp",
-          "width": 2000,
-          "height": 3000,
-          "original": "#25 мб 0.jpg"
-        },
         {
           "kind": "image",
           "src": "assets/works/i25/01.webp",
@@ -951,7 +974,16 @@ window.PORTFOLIO = {
           "height": 3000,
           "original": "#25 мб 2.jpg"
         }
-      ]
+      ],
+      "cover": {
+        "kind": "image",
+        "src": "assets/works/i25/00.webp",
+        "thumb": "assets/works/i25/00-thumb.webp",
+        "width": 2000,
+        "height": 3000,
+        "original": "#25 мб 0.jpg",
+        "tone": "light"
+      }
     },
     {
       "id": "i26",
@@ -961,21 +993,22 @@ window.PORTFOLIO = {
       "media": [
         {
           "kind": "image",
-          "src": "assets/works/i26/00.webp",
-          "thumb": "assets/works/i26/00-thumb.webp",
-          "width": 2000,
-          "height": 3000,
-          "original": "#26 Dea 0.jpg"
-        },
-        {
-          "kind": "image",
           "src": "assets/works/i26/01.webp",
           "thumb": "assets/works/i26/01-thumb.webp",
           "width": 2000,
           "height": 3000,
           "original": "#26 Dea.jpg"
         }
-      ]
+      ],
+      "cover": {
+        "kind": "image",
+        "src": "assets/works/i26/00.webp",
+        "thumb": "assets/works/i26/00-thumb.webp",
+        "width": 2000,
+        "height": 3000,
+        "original": "#26 Dea 0.jpg",
+        "tone": "dark"
+      }
     },
     {
       "id": "i27",
@@ -983,14 +1016,6 @@ window.PORTFOLIO = {
       "rank": 27,
       "title": "Сфера света",
       "media": [
-        {
-          "kind": "image",
-          "src": "assets/works/i27/00.webp",
-          "thumb": "assets/works/i27/00-thumb.webp",
-          "width": 2000,
-          "height": 3000,
-          "original": "#27 Сфера света 0.jpg"
-        },
         {
           "kind": "image",
           "src": "assets/works/i27/01.webp",
@@ -1015,7 +1040,16 @@ window.PORTFOLIO = {
           "height": 3000,
           "original": "#27 Сфера света 3.jpg"
         }
-      ]
+      ],
+      "cover": {
+        "kind": "image",
+        "src": "assets/works/i27/00.webp",
+        "thumb": "assets/works/i27/00-thumb.webp",
+        "width": 2000,
+        "height": 3000,
+        "original": "#27 Сфера света 0.jpg",
+        "tone": "light"
+      }
     },
     {
       "id": "i28",
@@ -1025,21 +1059,22 @@ window.PORTFOLIO = {
       "media": [
         {
           "kind": "image",
-          "src": "assets/works/i28/00.webp",
-          "thumb": "assets/works/i28/00-thumb.webp",
-          "width": 2000,
-          "height": 3000,
-          "original": "#28 All Console 0.jpg"
-        },
-        {
-          "kind": "image",
           "src": "assets/works/i28/01.webp",
           "thumb": "assets/works/i28/01-thumb.webp",
           "width": 2000,
           "height": 3000,
           "original": "#28 All Console.jpg"
         }
-      ]
+      ],
+      "cover": {
+        "kind": "image",
+        "src": "assets/works/i28/00.webp",
+        "thumb": "assets/works/i28/00-thumb.webp",
+        "width": 2000,
+        "height": 3000,
+        "original": "#28 All Console 0.jpg",
+        "tone": "dark"
+      }
     },
     {
       "id": "p01",

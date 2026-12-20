@@ -272,7 +272,8 @@
     currentCards=visibleProjects.map((p,i)=>{
       const btn=document.createElement('button');btn.type='button';btn.className='work';btn.dataset.project=p.id;
       btn.setAttribute('aria-label',p.title+' — open project');
-      const m=p.media[0];let media;
+      const m=p.cover||p.media[0];let media;
+      if(p.cover?.tone)btn.dataset.coverTone=p.cover.tone;
       if(m.kind==='video'){media=mediaElement(m);gridVideos.add(media);}
       else{media=mediaElement(m,{thumb:true,lazy:i>=8});if(i<4)media.fetchPriority='high';}
       btn.append(media);btn.addEventListener('click',e=>openProject(p.id,btn,true,e.detail>0));frag.append(btn);
@@ -292,7 +293,7 @@
     const width=(works.clientWidth-(n-1)*g)/n;
     const heights=Array(n).fill(0);
     currentCards.forEach((el,i)=>{
-      const m=visibleProjects[i].media[0],col=heights.indexOf(Math.min(...heights)),height=width*m.height/m.width;
+      const p=visibleProjects[i],m=p.cover||p.media[0],col=heights.indexOf(Math.min(...heights)),height=width*m.height/m.width;
       Object.assign(el.style,{width:width+'px',height:height+'px',transform:'translate('+((width+g)*col)+'px,'+heights[col]+'px)'});
       heights[col]+=height+g;
     });
