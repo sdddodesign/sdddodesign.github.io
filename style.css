@@ -335,20 +335,26 @@ figcaption{font-size:clamp(14px,1.2vw,20px);line-height:1.4;margin-top:14px;disp
   .gallery-controls{display:none}
 }
 
-/* Adaptive footer: distribute the actual text widths, not column centers.
-   Preserve the original bottom anchor, type metrics and pixel underlines. */
+/* Approved adaptive footer B: 35 / 31 / 36 | cross | 36 / 67 / 35
+   on the reference screenshot. The left half has 17 monospace characters,
+   the right half 14. Split the left free space in the ratio 35:31:36.
+   Anchor the outer links to the corner marks and the inner links to the
+   fixed central mark. The shorter right pair absorbs the 3ch difference.
+   Percentages in the margins refer to each half-width grid area.
+   Keep the original font, vertical anchor, line height and underlines. */
 @media (max-width:1050px), (hover:none) and (pointer:coarse){
-  .contact-links{display:flex;left:0;right:0;justify-content:space-evenly;gap:0}
-  .contact-links a{flex:0 0 auto;white-space:nowrap}
-}
-@media (max-width:650px){
-  /* Slight optical correction toward the center registration mark. */
-  .contact-links a:nth-child(2),.contact-links a:nth-child(3){left:-.75ch}
-}
-@media (max-width:340px){
-  .contact-links a:nth-child(2){margin-inline-end:clamp(0px,calc((340px - 100vw)*.4),24px)}
-}
-@media (max-width:310px){
-  /* Keep the outer links clear of the corner marks on very narrow screens. */
-  .contact-links{left:calc(var(--mark-inset) + var(--mark-length) + 2px);right:calc(var(--mark-inset) + var(--mark-length) + 2px);justify-content:space-between}
+  .contact-links{
+    left:0;right:0;
+    grid-template-columns:repeat(2,minmax(0,1fr));gap:0;
+    --footer-corner:calc(var(--mark-inset) + var(--mark-length));
+    --footer-cross-half:calc(var(--mark-length)/2);
+    --footer-free:max(0px,calc(100% - var(--footer-corner) - var(--footer-cross-half) - 17ch));
+    --footer-edge:calc(var(--footer-free)*.343137254902);
+    --footer-center:calc(var(--footer-free)*.352941176471);
+  }
+  .contact-links a{grid-row:1;white-space:nowrap;max-width:none}
+  .contact-links a:nth-child(1){grid-column:1;justify-self:start;margin-inline-start:calc(var(--footer-corner) + var(--footer-edge))}
+  .contact-links a:nth-child(2){grid-column:1;justify-self:end;margin-inline-end:calc(var(--footer-cross-half) + var(--footer-center))}
+  .contact-links a:nth-child(3){grid-column:2;justify-self:start;margin-inline-start:calc(var(--footer-cross-half) + var(--footer-center))}
+  .contact-links a:nth-child(4){grid-column:2;justify-self:end;margin-inline-end:calc(var(--footer-corner) + var(--footer-edge))}
 }
