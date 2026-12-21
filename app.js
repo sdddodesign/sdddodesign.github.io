@@ -27,8 +27,6 @@
   const finePointer=matchMedia('(hover:hover) and (pointer:fine)');
   const tiltPointer=matchMedia('(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference)');
   const motionDebug=new URLSearchParams(location.search).has('motion-debug');
-  // Opt-in comparison only. The ordinary URL retains the approved carousel.
-  const isolatedOriginalTest=new URLSearchParams(location.search).get('motion-test')==='isolated-original';
   let filter='all', activeProject=null, slide=0, opener=null, touched=null, scrollY=0, lastPointer=null, closePending=false, downAction=null;
   let pointerOpenedProject=false;
   let gridVideos=new Set(), visibleVideos=new Set(), currentCards=[], visibleProjects=[];
@@ -631,12 +629,6 @@
     img.className='carousel-crisp';img.alt='';img.draggable=false;
     img.style.borderRadius=card.radius+'px';img.style.opacity=card.role===0?'1':'0';
   }
-  function installThumb(card){
-    if(card.sharp===card.thumb)return;
-    if(card.sharp?.isConnected)card.sharp.replaceWith(card.thumb);
-    else card.node.append(card.thumb);
-    card.sharp=card.thumb;configureSharp(card,card.thumb);
-  }
   function createPlane(){
     const node=document.createElement('div');node.className='carousel-plane';
     carouselLayer.append(node);
@@ -697,27 +689,11 @@
     Object.assign(staticOriginal.style,{width:card.w+'px',height:card.h+'px',
       transform:transformFor(card,card.slot),visibility:'visible'});
   }
-  function mountFull(card,entry){
-    if(!entry?.ready||card.sharp===entry.img)return;
-    const other=planes.find(c=>c!==card&&c.sharp===entry.img);
-    if(other){
-      if(card.role!==0)return; // repeated image in a two-frame project
-      installThumb(other);
-    }
-    if(card.sharp?.isConnected)card.sharp.replaceWith(entry.img);
-    else card.node.append(entry.img);
-    card.sharp=entry.img;configureSharp(card,entry.img);
-    card.sharp.alt=card.role===0?activeProject.title+' — image '+(card.index+1):'';
-  }
   function applyFulls(){
-    if(transitioning||!activeProject||!planes.length)return;
-    // In the comparison build every motion plane always contains its preview.
-    // The original is visible in an identical but stationary center plane.
-    if(staticOriginal){mountStaticOriginal(planes[2],fullImages.get(planes[2].index));return;}
-    // Only the settled center receives a full-size texture. The incoming
-    // plane already holds a decoded thumbnail, not a new GPU upload.
-    for(const c of [planes[0],planes[1],planes[3],planes[4]])installThumb(c);
-    mountFull(planes[2],fullImages.get(planes[2].index));
+    if(transitioning||!activeProject||!planes.length||!staticOriginal)return;
+    // Every moving plane stays preview-only. The full-quality source is
+    // mounted solely in the identical stationary center plane.
+    mountStaticOriginal(planes[2],fullImages.get(planes[2].index));
   }
   function ensureFull(p,index,priority='low'){
     let entry=fullImages.get(index);
@@ -733,7 +709,6 @@
     const allowed=new Set([slide,wrap(p,slide-1),wrap(p,slide+1)]);
     for(const [index,entry] of fullImages){
       if(allowed.has(index))continue;
-      const card=planes.find(c=>c.sharp===entry.img);if(card)installThumb(card);
       if(!entry.img.complete&&!entry.img.isConnected)entry.img.removeAttribute('src');
       fullImages.delete(index);
     }
@@ -773,13 +748,11 @@
     // simultaneously at low network cost, not after the full-res decodes.
     planes=Array.from({length:5},createPlane);
     for(const n of [2,3,1,4,0])assignPlane(planes[n],p,wrap(p,n-2),Math.abs(n-2)<=1?'high':'low');
-    if(isolatedOriginalTest){
-      staticOriginal=document.createElement('div');staticOriginal.className='carousel-static-original';
-      staticOriginal.setAttribute('aria-hidden','true');
-      Object.assign(staticOriginal.style,{position:'absolute',left:'0',top:'0',zIndex:'6',
-        transformOrigin:'0 0',pointerEvents:'none',visibility:'hidden'});
-      carouselLayer.append(staticOriginal);
-    }
+    staticOriginal=document.createElement('div');staticOriginal.className='carousel-static-original';
+    staticOriginal.setAttribute('aria-hidden','true');
+    Object.assign(staticOriginal.style,{position:'absolute',left:'0',top:'0',zIndex:'6',
+      transformOrigin:'0 0',pointerEvents:'none',visibility:'hidden'});
+    carouselLayer.append(staticOriginal);
     restSlots(slots);warmNeighbors();
   }
   function animatePlane(card,dest,role){
