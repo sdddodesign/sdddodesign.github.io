@@ -253,10 +253,8 @@
     for(const e of entries){if(e.isIntersecting&&e.intersectionRatio>.06)visibleVideos.add(e.target);else visibleVideos.delete(e.target);}
     updateVideos();
   },{threshold:[0,.06]});
-  const videoPosters=new Map();
   function mediaElement(m,{thumb=false,lazy=false}={}){
     if(m.kind==='video'&&!thumb){
-      if(!videoPosters.has(m.thumb)){const poster=new Image();poster.src=m.thumb;videoPosters.set(m.thumb,poster);}
       const v=document.createElement('video');
       v.src=m.src;v.poster=m.thumb;v.preload='none';v.muted=true;v.defaultMuted=true;v.loop=true;
       v.playsInline=true;v.setAttribute('playsinline','');v.setAttribute('disablepictureinpicture','');
@@ -490,32 +488,96 @@
     if(docked)scrollFilters.scrollToStart();
     else scrollFilters.reset();
   }));
+  // Use already-decoded detached neighbors instead of creating another
+  // image element for the same resource at the moment of navigation.
+  let neighborPreloads=new Map(),preloadRevision=0,preloadTask=0;
+  function galleryMedia(m,{thumb=false}={}){
+    const key=thumb?m.thumb:m.src;
+    const ready=neighborPreloads.get(key);
+    if(ready&&!ready.isConnected){
+      neighborPreloads.delete(key);
+      ready.fetchPriority=thumb?'auto':'high';
+      return ready;
+    }
+    return mediaElement(m,{thumb});
+  }
   function prepareSlide(p,index){
     const total=p.media.length;
-    const media=mediaElement(p.media[index]);
-    const previous=total>1?mediaElement(p.media[(index-1+total)%total],{thumb:true}):null;
-    const next=total>1?mediaElement(p.media[(index+1)%total],{thumb:true}):null;
+    const media=galleryMedia(p.media[index]);
+    const previous=total>1?galleryMedia(p.media[(index-1+total)%total],{thumb:true}):null;
+    const next=total>1?galleryMedia(p.media[(index+1)%total],{thumb:true}):null;
     return {media,previous,next};
   }
-  let neighborPreloads=new Map();
-  function preloadNeighbors(p,index){
-    const keep=new Map();
-    if(p.media.length>1){
-      // Hold decoded neighbors until they are used. Do not load larger
-      // next-neighbor textures during the actual carousel movement.
-      for(const delta of [-2,-1,0,1,2]){
-        const m=p.media[(index+delta+p.media.length)%p.media.length];
-        if(m.kind!=='image')continue;
-        const paths=delta===-1||delta===1?[m.src,m.thumb]:[m.thumb];
-        for(const src of paths){
-          if(keep.has(src))continue;
-          const im=neighborPreloads.get(src)||new Image();
-          if(!im.src){im.decoding='async';im.src=src;im.decode().catch(()=>{});}
-          keep.set(src,im);
-        }
-      }
+  function stopNeighborPreloads(){
+    preloadRevision++;
+    if(preloadTask){
+      if(window.cancelIdleCallback)cancelIdleCallback(preloadTask);else clearTimeout(preloadTask);
+      preloadTask=0;
     }
-    neighborPreloads=keep;
+  }
+  function preloadNeighbors(p,index){
+    stopNeighborPreloads();
+    if(p.media.length<2)return;
+    const revision=preloadRevision,queue=[],seen=new Set();
+    // The two adjacent originals are the only large resources to prefetch.
+    // Small outer previews follow, one request/decode at a time, on idle.
+    for(const [delta,thumb] of [[1,false],[-1,false],[2,true],[-2,true]]){
+      const m=p.media[(index+delta+p.media.length)%p.media.length];
+      const key=thumb?m.thumb:m.src;
+      if(m.kind!=='image'||seen.has(key))continue;
+      seen.add(key);
+      if(!neighborPreloads.has(key))queue.push({m,thumb,key});
+    }
+    for(const key of neighborPreloads.keys())if(!seen.has(key))neighborPreloads.delete(key);
+    const valid=()=>preloadRevision===revision&&activeProject===p&&slide===index&&!transitioning&&!closePending;
+    const schedule=()=>{
+      if(!valid()||!queue.length)return;
+      preloadTask=window.requestIdleCallback?requestIdleCallback(run,{timeout:600}):setTimeout(run,100);
+    };
+    async function run(){
+      preloadTask=0;if(!valid())return;
+      const {m,thumb,key}=queue.shift();
+      const im=mediaElement(m,{thumb});im.fetchPriority='low';
+      neighborPreloads.set(key,im);
+      try{await im.decode();}catch{if(neighborPreloads.get(key)===im)neighborPreloads.delete(key);}
+      schedule();
+    }
+    schedule();
+  }
+  // Resolve exactly the existing responsive image caps against catalog
+  // dimensions before displaying a cold thumbnail. Its intrinsic resolution
+  // is smaller than the original, but its on-screen rectangle is identical.
+  let initialPreview=null;
+  function fitInitialPreview(preview,info){
+    const css=getComputedStyle(preview),probe=document.createElement('div');
+    Object.assign(probe.style,{position:'absolute',visibility:'hidden',pointerEvents:'none',
+      width:css.maxWidth,height:css.maxHeight,maxWidth:'none',maxHeight:'none'});
+    lightbox.append(probe);
+    const bounds=probe.getBoundingClientRect();probe.remove();
+    const scale=Math.min(1,(bounds.width||info.width)/info.width,(bounds.height||info.height)/info.height);
+    preview.style.width=info.width*scale+'px';preview.style.height=info.height*scale+'px';
+  }
+  function renderInitialGallery(p){
+    initialPreview=null;
+    const info=p.media[0];
+    if(info.kind!=='image'){renderGallery();return;}
+    const prepared=prepareSlide(p,0),original=prepared.media;
+    original.fetchPriority='high';
+    // A cached full-size picture can be displayed immediately. Otherwise
+    // show its own small preview while the original decodes asynchronously.
+    if(original.complete&&original.naturalWidth){renderGallery(prepared);return;}
+    const preview=galleryMedia(info,{thumb:true});
+    prepared.media=preview;renderGallery(prepared,false);fitInitialPreview(preview,info);
+    const state={p,preview,info};initialPreview=state;
+    original.decode().then(()=>{
+      if(initialPreview!==state||activeProject!==p||slide!==0||featured.firstElementChild!==preview)return;
+      original.setAttribute('aria-label',p.title);original.alt=preview.alt;
+      featured.replaceChildren(original);initialPreview=null;
+      if(!transitioning)preloadNeighbors(p,slide);
+      if(lastPointer)positionCursor(lastPointer);
+    }).catch(()=>{
+      if(initialPreview===state){initialPreview=null;if(!transitioning)preloadNeighbors(p,slide);}
+    });
   }
   function renderGallery(prepared,preload=true){
     const p=activeProject;if(!p)return;
@@ -544,212 +606,11 @@
     galleryAnimations=[];
     carouselLayer?.remove();carouselLayer=null;gallery.classList.remove('is-sliding');
   }
-  // Shared card/lightbox motion. Every moving surface has a fixed layout
-  // rectangle; only its compositor transform and opacity are animated.
-  let projectMotion=null,openingPreview=null;
-  const PROJECT_DURATION=500;
-  const PROJECT_EASING='cubic-bezier(.33,.02,.23,1)';
-  const usableRect=r=>r&&r.width>0&&r.height>0&&r.right>0&&r.left<innerWidth&&r.bottom>0&&r.top<innerHeight;
-  function snapshotMedia(el,withTransform=false){
-    if(!el)return null;
-    let image;
-    if(el.tagName==='IMG'){
-      if(!el.complete||!el.naturalWidth)return null;
-      // Reuse the decoded image resource, rather than reading it back into
-      // a new large canvas (and uploading another texture on every click).
-      image=new Image();image.decoding='async';image.src=el.currentSrc||el.src;
-    }else if(el.tagName==='VIDEO'&&el.readyState<2){
-      const poster=videoPosters.get(el.getAttribute('poster'))||
-        [...videoPosters.values()].find(im=>im.src===el.poster);
-      return snapshotMedia(poster);
-    }else{
-      // Only a video frame or the custom alternate-cover blend needs a
-      // bitmap snapshot. Bound its texture size independently of screen DPI.
-      const w=el.videoWidth||el.width,h=el.videoHeight||el.height;
-      if(!w||!h)return null;
-      image=document.createElement('canvas');
-      const scale=Math.min(1,1200/Math.max(w,h));
-      image.width=Math.max(1,Math.round(w*scale));image.height=Math.max(1,Math.round(h*scale));
-      try{image.getContext('2d').drawImage(el,0,0,image.width,image.height);}catch{return null;}
-    }
-    const css=getComputedStyle(el);
-    image.style.filter=css.filter;
-    if(withTransform)image.style.transform=css.transform;
-    return image;
-  }
-  function cardState(btn,leaving=false){
-    if(!btn?.isConnected)return null;
-    const rect=btn.getBoundingClientRect();
-    if(!usableRect(rect))return null;
-    const surface=btn.querySelector('.cover-tilt-surface');
-    const media=btn.classList.contains('is-mixing-cover')?btn.querySelector('.cover-mix'):btn.querySelector('img,video');
-    const image=snapshotMedia(media,leaving);
-    return {rect,image,tilt:leaving&&surface?getComputedStyle(surface).transform:'none',
-      radius:getComputedStyle(btn).borderTopLeftRadius};
-  }
-  function galleryState(){
-    const el=featured.firstElementChild;
-    if(!el)return null;
-    return {rect:el.getBoundingClientRect(),image:snapshotMedia(el),tilt:'none',
-      radius:getComputedStyle(el).borderTopLeftRadius};
-  }
-  // The thumbnail and original have the same aspect ratio, but not the
-  // same intrinsic size. Resolve the site's existing responsive caps once,
-  // using catalog dimensions, even if the browser has not decoded a pixel.
-  function sizeOpeningPreview(el,info){
-    const css=getComputedStyle(el),probe=document.createElement('div');
-    Object.assign(probe.style,{position:'absolute',visibility:'hidden',pointerEvents:'none',
-      width:css.maxWidth,height:css.maxHeight,maxWidth:'none',maxHeight:'none'});
-    lightbox.append(probe);
-    const bounds=probe.getBoundingClientRect();probe.remove();
-    const scale=Math.min(1,(bounds.width||info.width)/info.width,(bounds.height||info.height)/info.height);
-    el.style.width=info.width*scale+'px';el.style.height=info.height*scale+'px';
-  }
-  function prepareOpening(p){
-    const media=mediaElement(p.media[0],{thumb:true});
-    const previous=p.media.length>1?mediaElement(p.media.at(-1),{thumb:true}):null;
-    const next=p.media.length>1?mediaElement(p.media[1],{thumb:true}):null;
-    return {media,previous,next};
-  }
-  function loadOpeningOriginal(){
-    const state=openingPreview;if(!state||state.loading||closePending)return;
-    state.loading=true;
-    const {p,preview}=state,info=p.media[0];
-    const original=mediaElement(info);
-    const stillCurrent=()=>openingPreview===state&&activeProject===p&&slide===0&&
-      featured.firstElementChild===preview&&!closePending&&!projectMotion?.closing;
-    const install=()=>{
-      if(!stillCurrent())return;
-      original.setAttribute('aria-label',p.title);original.alt=preview.alt;
-      if(original.tagName==='VIDEO')original.preload='auto';
-      featured.replaceChildren(original);openingPreview=null;
-      if(original.tagName==='VIDEO'&&!original.videoWidth){
-        sizeOpeningPreview(original,info);
-        original.addEventListener('loadedmetadata',()=>{
-          original.style.removeProperty('width');original.style.removeProperty('height');
-        },{once:true});
-      }
-      updateVideos();preloadNeighbors(p,slide);
-      if(lastPointer)positionCursor(lastPointer);
-    };
-    if(original.tagName==='VIDEO'){install();return;}
-    original.decode().then(install).catch(()=>{
-      if(stillCurrent()){openingPreview=null;preloadNeighbors(p,slide);}
-    });
-  }
-  function finishProjectMotion(){
-    const m=projectMotion;if(!m)return;
-    projectMotion=null;
-    for(const animation of m.animations)animation.cancel();
-    m.layer.remove();m.backdrop.remove();m.card?.classList.remove('is-project-moving');
-    lightbox.classList.remove('is-project-transition','is-project-preparing-close');
-    if(m.closing)m.complete();
-    else{
-      loadOpeningOriginal();
-      if(lastPointer)positionCursor(lastPointer);
-    }
-  }
-  function cancelClosingMotion(){
-    if(!projectMotion?.closing)return;
-    const m=projectMotion;
-    m.closing=false;closePending=false;
-    if(openingPreview)openingPreview.loading=false;
-    finishProjectMotion();
-  }
-  function animateProjectMotion(from,to,card,closing,complete){
-    if(motion.matches||!lightbox.animate||!from?.image||!usableRect(from.rect)||!usableRect(to?.rect))return false;
-    const layer=document.createElement('div'),backdrop=document.createElement('div');
-    const plane=document.createElement('div'),tilt=document.createElement('div'),clip=document.createElement('div');
-    layer.className='project-motion';layer.setAttribute('aria-hidden','true');
-    backdrop.className='project-motion-backdrop';
-    plane.className='project-motion-plane';tilt.className='project-motion-tilt';clip.className='project-motion-clip';
-    plane.append(tilt);tilt.append(clip);clip.append(from.image);layer.append(plane);
-    // Keep the existing gallery UI above the dimming surface, not the reverse.
-    const background=getComputedStyle(lightbox).backgroundColor;
-    backdrop.style.backgroundColor=background;
-    const base=from.rect.width*from.rect.height>=to.rect.width*to.rect.height?from:to;
-    const w=base.rect.width,h=base.rect.height;
-    Object.assign(plane.style,{width:w+'px',height:h+'px',borderRadius:base.radius});
-    const m={layer,backdrop,card,closing,complete,animations:[],started:false};
-    projectMotion=m;
-    lightbox.classList.remove('has-pointer');
-    lightbox.classList.add('is-project-transition');
-    if(closing)lightbox.classList.add('is-project-preparing-close');
-    layer.style.visibility='hidden';
-    lightbox.prepend(backdrop);lightbox.append(layer);
-    const stage=(el,frames,options={})=>{
-      const animation=el.animate(frames,{duration:PROJECT_DURATION,easing:PROJECT_EASING,fill:'both',...options});
-      animation.pause();animation.currentTime=0;
-      m.animations.push(animation);return animation;
-    };
-    const position=s=>({transform:`translate3d(${s.rect.left}px,${s.rect.top}px,0) scale(${s.rect.width/w},${s.rect.height/h})`});
-    const path=stage(plane,[position(from),position(to)]);
-    if(from.tilt!=='none'||to.tilt!=='none')stage(tilt,[{transform:from.tilt},{transform:to.tilt}]);
-    stage(backdrop,[{opacity:closing?1:0},{opacity:closing?0:1}]);
-    const chrome=lightbox.querySelector('figcaption');
-    for(const el of [prevPreview,nextPreview,chrome,closeControl,lightbox.querySelector('.gallery-controls')]){
-      const opacity=getComputedStyle(el).opacity;
-      stage(el,closing?[{opacity},{opacity:0,offset:.65},{opacity:0}]:
-        [{opacity:0},{opacity:0,offset:.25},{opacity}]);
-    }
-    if(from.image.style.transform&&from.image.style.transform!=='none'){
-      stage(from.image,[{transform:from.image.style.transform},{transform:'none'}]);
-    }
-    // Only install destination textures before the synchronized start.
-    // An undecoded thumbnail must never cause the motion itself to be skipped.
-    function addTarget(image){
-      if(!image||m.started||projectMotion!==m)return;
-      const identical=from.image.tagName==='IMG'&&image.tagName==='IMG'&&
-        from.image.src===image.src&&from.image.style.filter===image.style.filter;
-      if(identical)return;
-      clip.append(image);
-      stage(image,[{opacity:0},{opacity:0,offset:.18},{opacity:1}]);
-    }
-    if(to.image)addTarget(to.image);
-    else if(!closing){
-      const preview=featured.firstElementChild;
-      preview?.decode?.().then(()=>addTarget(snapshotMedia(preview))).catch(()=>{});
-    }
-    // A fixed initial frame is committed before the shared compositor clock
-    // starts. Heavy full-resolution loading is held until after the flight.
-    const ready=from.image.tagName==='IMG'?from.image.decode().catch(()=>{}):Promise.resolve();
-    ready.then(()=>{
-      if(projectMotion!==m)return;
-      // Keep the original artwork visible until the moving texture exists.
-      layer.style.visibility='visible';card?.classList.add('is-project-moving');
-      lightbox.classList.remove('is-project-preparing-close');
-      requestAnimationFrame(()=>requestAnimationFrame(()=>{
-        if(projectMotion!==m)return;
-        m.started=true;const start=document.timeline.currentTime;
-        for(const animation of m.animations){animation.play();if(start!==null)animation.startTime=start;}
-      }));
-    });
-    path.finished.then(async()=>{
-      if(projectMotion!==m)return;
-      // On a cold cache hold the last frame, never reveal an empty image.
-      if(!closing){
-        const preview=featured.firstElementChild;
-        if(preview?.tagName==='IMG'&&!preview.naturalWidth){
-          await Promise.race([preview.decode().catch(()=>{}),new Promise(resolve=>setTimeout(resolve,1200))]);
-          if(projectMotion!==m)return;
-          if(!preview.naturalWidth&&from.image.tagName==='IMG'){
-            preview.style.backgroundImage='url("'+from.image.src+'")';
-            preview.style.backgroundSize='cover';
-            preview.style.backgroundPosition='center';
-            preview.addEventListener('load',()=>preview.style.removeProperty('background-image'),{once:true});
-          }
-        }
-      }
-      finishProjectMotion();
-    },()=>{});
-    return true;
-  }
   function openProject(id,button,writeHistory,openedByPointer=false){
     const p=byId.get(id);if(!p)return;
-    if(projectMotion?.closing)cancelClosingMotion();else finishProjectMotion();
+    stopNeighborPreloads();neighborPreloads.clear();initialPreview=null;
     clearGalleryAnimation();window.getSelection()?.removeAllRanges();
     const fresh=!activeProject;
-    const origin=fresh&&button&&!motion.matches?cardState(button,true):null;
     if(fresh){
       pointerOpenedProject=openedByPointer;
       opener=button||document.querySelector('[data-project="'+id+'"]');
@@ -763,30 +624,14 @@
     activeProject=p;slide=0;lastPointer=null;closePending=false;downAction=null;
     scrollFilters.reset();
     if(writeHistory)history.pushState({portfolioProject:id},'', '#'+id);
-    openingPreview=null;
-    if(origin?.image&&lightbox.animate){
-      // Use the small thumbnail during motion; dimensions are independent
-      // of its download state, so even the first uncached click animates.
-      const prepared=prepareOpening(p);
-      renderGallery(prepared,false);
-      sizeOpeningPreview(prepared.media,p.media[0]);
-      openingPreview={p,preview:prepared.media,loading:false};
-      if(!animateProjectMotion(origin,galleryState(),button,false,null))loadOpeningOriginal();
-    }else renderGallery();
-    lightbox.focus({preventScroll:true});
+    renderInitialGallery(p);lightbox.focus({preventScroll:true});
   }
   function closeProject(writeHistory=true){
-    if(!activeProject||projectMotion?.closing||(writeHistory&&closePending))return;
-    closePending=true;finishProjectMotion();clearGalleryAnimation();
+    if(!activeProject||(writeHistory&&closePending))return;
+    stopNeighborPreloads();initialPreview=null;clearGalleryAnimation();
     if(writeHistory&&history.state?.portfolioProject){closePending=true;history.back();return;}
-    closePending=true;downAction=null;lastPointer=null;
+    closePending=false;downAction=null;lastPointer=null;
     if(writeHistory&&location.hash)history.replaceState(null,'',location.pathname+location.search);
-    const destination=cardState(opener);
-    if(animateProjectMotion(galleryState(),destination,opener,true,completeClose))return;
-    completeClose();
-  }
-  function completeClose(){
-    closePending=false;openingPreview=null;
     const video=featured.querySelector('video');if(video)video.pause();
     activeProject=null;neighborPreloads.clear();lightbox.hidden=true;lightbox.classList.remove('has-pointer');
     featured.replaceChildren();prevPreview.replaceChildren();nextPreview.replaceChildren();
@@ -819,53 +664,68 @@
         radius:parseFloat(css.borderTopLeftRadius)||0};
     });
   }
-  // Each frame follows its own slot. All slots interpolate together, with the
-  // same easing and ordered edges: no cross-fade, empty flash, or overlap.
-  function animateCarouselCard(el,from,to){
-    const base=from.w>=to.w?from:to;
-    const w=base.w,h=base.h;
-    // Avoid animating border-radius (which can force a paint each frame).
-    // With a fixed radius on the texture, the rounded corners scale with it.
-    Object.assign(el.style,{width:w+'px',height:h+'px',borderRadius:base.radius+'px'});
-    carouselLayer.append(el);
-    const key=slot=>{
-      const sx=slot.w/w,sy=slot.h/h;
-      return {
-        transform:`translate3d(${slot.x}px,${slot.y}px,0) scale(${sx},${sy})`,
-        filter:`blur(${slot.blur/Math.max(sx,.01)}px)`,
-        opacity:slot.opacity
-      };
+  // Move each slot using only compositor transforms and opacity. The two
+  // images entering/leaving the center crossfade between a fixed blurred
+  // texture and a sharp texture, instead of recalculating a blur every frame.
+  function animateCarouselCard(el,from,to,blurImage=null){
+    const base=from.w>=to.w?from:to,w=base.w,h=base.h;
+    const plane=document.createElement('div');plane.className='carousel-plane';
+    Object.assign(plane.style,{width:w+'px',height:h+'px'});
+    carouselLayer.append(plane);
+    const mount=(image,filter)=>{
+      Object.assign(image.style,{width:'100%',height:'100%',borderRadius:base.radius+'px',filter,transform:'none'});
+      plane.append(image);
     };
-    const a=key(from),b=key(to);
-    // The outer previews never change blur. Leave it static rather than
-    // asking the renderer to animate four filters simultaneously.
-    if(a.filter===b.filter){el.style.filter=a.filter;delete a.filter;delete b.filter;}
-    const animation=el.animate([a,b],{duration:GALLERY_DURATION,easing:GALLERY_EASING,fill:'both'});
-    animation.pause();animation.currentTime=0;
-    return animation;
+    const stage=(node,frames)=>{
+      const animation=node.animate(frames,{duration:GALLERY_DURATION,easing:GALLERY_EASING,fill:'both'});
+      animation.pause();animation.currentTime=0;return animation;
+    };
+    const key=slot=>({transform:`translate3d(${slot.x}px,${slot.y}px,0) scale(${slot.w/w},${slot.h/h})`,opacity:slot.opacity});
+    const animations=[stage(plane,[key(from),key(to)])];
+    if(blurImage){
+      const side=from.blur?from:to;
+      // The static blur, when scaled into its side slot, equals the
+      // original CSS blur radius. At the center the sharp layer is opaque.
+      mount(blurImage,`blur(${side.blur/Math.max(side.w/w,.01)}px)`);
+      mount(el,'none');
+      if(from.blur){
+        animations.push(stage(blurImage,[{opacity:1},{opacity:1,offset:.35},{opacity:0}]));
+        animations.push(stage(el,[{opacity:0},{opacity:1,offset:.65},{opacity:1}]));
+      }else{
+        animations.push(stage(blurImage,[{opacity:0},{opacity:1,offset:.65},{opacity:1}]));
+        animations.push(stage(el,[{opacity:1},{opacity:1,offset:.35},{opacity:0}]));
+      }
+    }else{
+      const side=from.blur?from:to;
+      mount(el,side.blur?`blur(${side.blur/Math.max(side.w/w,.01)}px)`:'none');
+    }
+    return animations;
   }
   async function change(delta){
     if(!activeProject||closePending||activeProject.media.length<2)return;
-    openingPreview=null;
-    if(projectMotion)finishProjectMotion();
     if(transitioning){queuedDirection=delta;return;}
+    stopNeighborPreloads();
     const p=activeProject,nextSlide=(slide+delta+p.media.length)%p.media.length;
-    if(motion.matches||!gallery.animate){slide=nextSlide;renderGallery();return;}
+    if(motion.matches||!gallery.animate){initialPreview=null;slide=nextSlide;renderGallery();return;}
     transitioning=true;
     const revision=++galleryRevision,prepared=prepareSlide(p,nextSlide);
     // Two incoming motion elements are decoded separately; the real gallery
     // is ready before movement begins and remains ready at its final position.
     const movingMain=prepared.media.cloneNode(true);
     const movingOuter=(delta>0?prepared.next:prepared.previous).cloneNode(true);
-    const incoming=[prepared.media,prepared.previous,prepared.next,movingMain,movingOuter];
-    await Promise.all(incoming.filter(el=>el?.tagName==='IMG').map(el=>el.decode().catch(()=>{})));
+    const outgoingBlur=(delta>0?prepared.previous:prepared.next).cloneNode(true);
+    const incoming=[prepared.media,prepared.previous,prepared.next,movingMain,movingOuter,outgoingBlur];
+    // Never measure a half-loaded side rectangle. The old gallery stays in
+    // place until the actual destination and moving textures are decoded.
+    const current=[prevPreview.firstElementChild,featured.firstElementChild,nextPreview.firstElementChild];
+    await Promise.all([...incoming,...current.filter(el=>el&&!el.complete)].filter(el=>el?.tagName==='IMG').map(el=>el.decode().catch(()=>{})));
     if(revision!==galleryRevision||activeProject!==p)return;
-    if(motion.matches){slide=nextSlide;renderGallery(prepared);transitioning=false;queuedDirection=0;return;}
+    if(motion.matches){initialPreview=null;slide=nextSlide;transitioning=false;queuedDirection=0;renderGallery(prepared);return;}
     const from=gallerySlots();
-    slide=nextSlide;
+    initialPreview=null;slide=nextSlide;
     renderGallery(prepared,false);
     const to=gallerySlots();
-    const usable=slots=>slots.every(slot=>slot&&slot.w>0&&slot.h>0&&slot.el.tagName==='IMG');
+    const usable=slots=>slots.every(slot=>slot&&slot.w>0&&slot.h>0&&slot.el.tagName==='IMG'&&slot.el.naturalWidth>0);
     if(!usable(from)||!usable(to)||incoming.some(el=>el.tagName==='IMG'&&!el.naturalWidth)){
       const queued=queuedDirection;clearGalleryAnimation();preloadNeighbors(p,slide);if(queued)change(queued);return;
     }
@@ -873,20 +733,20 @@
     const offRight=slot=>({...slot,x:innerWidth+24});
     const moves=delta>0?[
       [from[0].el,from[0],offLeft(from[0])],
-      [from[1].el,from[1],to[0]],
-      [movingMain,from[2],to[1]],
+      [from[1].el,from[1],to[0],outgoingBlur],
+      [movingMain,from[2],to[1],from[2].el],
       [movingOuter,offRight(to[2]),to[2]]
     ]:[
       [movingOuter,offLeft(to[0]),to[0]],
-      [movingMain,from[0],to[1]],
-      [from[1].el,from[1],to[2]],
+      [movingMain,from[0],to[1],from[0].el],
+      [from[1].el,from[1],to[2],outgoingBlur],
       [from[2].el,from[2],offRight(from[2])]
     ];
     carouselLayer=document.createElement('div');
     carouselLayer.className='carousel-motion';carouselLayer.setAttribute('aria-hidden','true');
     gallery.classList.add('is-sliding');
     lightbox.append(carouselLayer);
-    galleryAnimations=moves.map(([el,a,b])=>animateCarouselCard(el,a,b));
+    galleryAnimations=moves.flatMap(([el,a,b,blur])=>animateCarouselCard(el,a,b,blur));
     // Let the browser prepare all four animation textures before starting.
     // A shared timeline prevents the cards getting out of step.
     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
@@ -900,8 +760,7 @@
     if(queued)change(queued);else preloadNeighbors(p,slide);
   }
   window.addEventListener('resize',()=>{
-    if(openingPreview?.preview.isConnected)sizeOpeningPreview(openingPreview.preview,openingPreview.p.media[0]);
-    if(projectMotion)finishProjectMotion();
+    if(initialPreview?.preview.isConnected)fitInitialPreview(initialPreview.preview,initialPreview.info);
     // Complete rather than distort a running carousel if the viewport changes.
     if(carouselLayer){const queued=queuedDirection;clearGalleryAnimation();if(queued)change(queued);else if(activeProject)preloadNeighbors(activeProject,slide);}
     if(lastPointer)positionCursor(lastPointer);
@@ -925,7 +784,7 @@
   // Form a cross-shaped hit area: each side image extends inward to
   // the main image, but not above or below its own vertical extent.
   function galleryAction(x,y,expanded){
-    if(!activeProject||closePending||projectMotion)return 'none';
+    if(!activeProject||closePending)return 'none';
     const multiple=activeProject.media.length>1,main=featured.firstElementChild;
     if(containsPoint(title.parentElement,x,y))return 'none';
     if(containsPoint(main,x,y))return multiple?'center':'none';
@@ -946,7 +805,7 @@
   }
   function positionCursor(e){
     const x=e.clientX,y=e.clientY;
-    if(!activeProject||projectMotion||e.pointerType==='touch'||!finePointer.matches||document.elementFromPoint(x,y)?.closest('button')){
+    if(!activeProject||e.pointerType==='touch'||!finePointer.matches||document.elementFromPoint(x,y)?.closest('button')){
       lightbox.classList.remove('has-pointer');return;
     }
     const action=galleryAction(x,y,true);
@@ -955,10 +814,14 @@
     pointer.classList.toggle('is-close',action==='close');
     lightbox.classList.add('has-pointer');
     const radius=pointer.offsetWidth/2||26;
-    pointer.style.left=Math.max(radius,Math.min(innerWidth-radius,x))+'px';
-    pointer.style.top=Math.max(radius,Math.min(innerHeight-radius,y))+'px';
+    const px=Math.max(radius,Math.min(innerWidth-radius,x)),py=Math.max(radius,Math.min(innerHeight-radius,y));
+    pointer.style.transform=`translate3d(${px}px,${py}px,0) translate(-50%,-50%)`;
   }
-  lightbox.addEventListener('pointermove',e=>{lastPointer=e;positionCursor(e);});
+  let cursorFrame=0;
+  lightbox.addEventListener('pointermove',e=>{
+    lastPointer=e;
+    if(!cursorFrame)cursorFrame=requestAnimationFrame(()=>{cursorFrame=0;if(lastPointer)positionCursor(lastPointer);});
+  });
   lightbox.addEventListener('pointerleave',()=>{lastPointer=null;lightbox.classList.remove('has-pointer');});
   lightbox.addEventListener('selectstart',e=>e.preventDefault());
   lightbox.addEventListener('dragstart',e=>e.preventDefault());
@@ -1000,11 +863,11 @@
       else if(!e.shiftKey&&(idx===focusable.length-1||idx<0)){e.preventDefault();focusable[0].focus();}
     }
   });
-  function fromHash(){const id=location.hash.slice(1);if(byId.has(id)){if(projectMotion?.closing)cancelClosingMotion();if(activeProject?.id!==id)openProject(id,null,false);}else if(activeProject)closeProject(false);}
+  function fromHash(){const id=location.hash.slice(1);if(byId.has(id)){if(activeProject?.id!==id)openProject(id,null,false);}else if(activeProject)closeProject(false);}
   window.addEventListener('popstate',fromHash);
   window.addEventListener('hashchange',fromHash);
   document.addEventListener('visibilitychange',updateVideos);
-  motion.addEventListener('change',()=>{if(motion.matches)finishProjectMotion();updateVideos();});
+  motion.addEventListener('change',updateVideos);
   render();fromHash();scrollFilters.reset();
 })();
 
