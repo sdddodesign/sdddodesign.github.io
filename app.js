@@ -3,6 +3,9 @@
   const data=window.PORTFOLIO;
   const byId=new Map(data.projects.map(p=>[p.id,p]));
   const ordered=data.allOrder.map(id=>byId.get(id)).filter(Boolean);
+  // The catalog is immutable during a visit. Sort each category once.
+  const categoryOrder={all:ordered};
+  for(const category of ['identity','posters'])categoryOrder[category]=data.projects.filter(p=>p.category===category).sort((a,b)=>a.rank-b.rank);
   const works=document.getElementById('works');
   const filters=[...document.querySelectorAll('.filters button')];
   const lightbox=document.getElementById('lightbox');
@@ -21,6 +24,9 @@
   const touchNavigation=matchMedia('(hover:none) and (pointer:coarse), (max-width:1050px) and (hover:none)');
   const pointer=lightbox.querySelector('.cursor');
   const motion=matchMedia('(prefers-reduced-motion: reduce)');
+  const finePointer=matchMedia('(hover:hover) and (pointer:fine)');
+  const tiltPointer=matchMedia('(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference)');
+  const motionDebug=new URLSearchParams(location.search).has('motion-debug');
   let filter='all', activeProject=null, slide=0, opener=null, touched=null, scrollY=0, lastPointer=null, closePending=false, downAction=null;
   let pointerOpenedProject=false;
   let gridVideos=new Set(), visibleVideos=new Set(), currentCards=[], visibleProjects=[];
@@ -287,7 +293,7 @@
   function installAlternateCover(btn,base,src,container=btn){
     const alternate=new Image();
     alternate.decoding='async';
-    const canHover=matchMedia('(hover:hover) and (pointer:fine)');
+    const canHover=finePointer;
     const canvas=document.createElement('canvas');
     canvas.className='cover-mix';canvas.setAttribute('aria-hidden','true');
     const ctx=canvas.getContext('2d',{alpha:false});
@@ -353,10 +359,11 @@
     const surface=document.createElement('span');
     surface.className='cover-tilt-surface';
     btn.append(surface);surface.append(media);
-    const canHover=matchMedia('(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference)');
+    const canHover=tiltPointer;
     const target=[0,0,0],filtered=[0,0,0],current=[0,0,0];
-    let frame=0,last=0;
+    let frame=0,last=0,perspective=0;
     const clean=()=>{
+      perspective=0;
       btn.classList.remove('is-cover-tilting');
       for(const name of ['--cover-rx','--cover-ry','--cover-scale','--cover-perspective'])btn.style.removeProperty(name);
     };
@@ -389,8 +396,9 @@
       target[0]=-unit(e.clientY,r.top,r.height);
       target[1]=unit(e.clientX,r.left,r.width);
       target[2]=1;
-      btn.style.setProperty('--cover-perspective',Math.max(900,2*Math.max(r.width,r.height))+'px');
-      btn.classList.add('is-cover-tilting');
+      const nextPerspective=Math.max(900,2*Math.max(r.width,r.height));
+      if(nextPerspective!==perspective){perspective=nextPerspective;btn.style.setProperty('--cover-perspective',perspective+'px');}
+      if(!btn.classList.contains('is-cover-tilting'))btn.classList.add('is-cover-tilting');
       animate();
     };
     btn.addEventListener('pointerenter',follow);
@@ -404,7 +412,7 @@
     observer.disconnect();gridVideos.forEach(pause);gridVideos.clear();visibleVideos.clear();
     layoutSignature='';
     const frag=document.createDocumentFragment();
-    visibleProjects=filter==='all'?ordered:data.projects.filter(p=>p.category===filter).sort((a,b)=>a.rank-b.rank);
+    visibleProjects=categoryOrder[filter]||ordered;
     currentCards=visibleProjects.map((p,i)=>{
       const btn=document.createElement('button');btn.type='button';btn.className='work';btn.dataset.project=p.id;
       btn.setAttribute('aria-label',p.title+' — open project');
@@ -416,13 +424,18 @@
       const tilt=(p.category==='posters'||p.category==='identity')&&(m.kind==='image'||m.kind==='video');
       const surface=tilt?installCoverTilt(btn,media,p.category==='posters'&&m.kind==='image'):btn;
       if(p.cover?.hoverSrc)installAlternateCover(btn,media,p.cover.hoverSrc,surface);
-      btn.addEventListener('click',e=>openProject(p.id,btn,true,e.detail>0));frag.append(btn);
+      frag.append(btn);
       return btn;
     });
     works.replaceChildren(frag);
     layout();
     gridVideos.forEach(v=>observer.observe(v));
   }
+  // The gallery container handles project opening for all current cards.
+  works.addEventListener('click',e=>{
+    const btn=e.target.closest('.work[data-project]');
+    if(btn?.parentElement===works)openProject(btn.dataset.project,btn,true,e.detail>0);
+  });
   // A height-based masonry layout, preserving DOM/project order and image aspect ratios.
   let layoutSignature='';
   function layout(){
@@ -456,7 +469,7 @@
     works.style.height=Math.max(0,Math.max(...heights)-g)+'px';
   }
   let layoutRAF=0;
-  function scheduleLayout(){cancelAnimationFrame(layoutRAF);layoutRAF=requestAnimationFrame(layout);}
+  function scheduleLayout(){if(!layoutRAF)layoutRAF=requestAnimationFrame(()=>{layoutRAF=0;layout();});}
   new ResizeObserver(scheduleLayout).observe(works);
   window.addEventListener('resize',scheduleLayout,{passive:true});
   // One sticky nav, one focus order and one set of category buttons.
@@ -467,6 +480,7 @@
     nav.classList.add('scroll-filters');
     const position=()=>Math.max(0,Math.min(window.scrollY,Math.max(0,document.documentElement.scrollHeight-document.documentElement.clientHeight)));
     let last=position(),direction=0,travel=0,shown=false,animated=false,frame=0;
+    let lastFlags='',lastOffset=null;
     const dockTop=()=>parseFloat(getComputedStyle(nav).top)||0;
     function update(reset=false){
       const y=position(),delta=y-last;last=y;
@@ -476,8 +490,9 @@
         if(next!==direction){direction=next;travel=0;}
         travel+=Math.abs(delta);
       }
-      const top=dockTop(),natural=anchor.getBoundingClientRect().top;
-      const height=nav.offsetHeight,gap=parseFloat(getComputedStyle(nav).marginBottom)||0;
+      const css=getComputedStyle(nav);
+      const top=parseFloat(css.top)||0,natural=anchor.getBoundingClientRect().top;
+      const height=nav.offsetHeight,gap=parseFloat(css.marginBottom)||0;
       const off=-top-height-gap-2;
       const past=natural<top-0.5;
       const beyond=natural+height<=0;
@@ -500,10 +515,15 @@
       if(reset&&!keyboardFocus){shown=false;animated=false;}
       const floating=past&&(shown||(animated&&beyond))&&!activeProject;
       const offset=!past?0:shown&&!activeProject?0:animated&&beyond&&!activeProject?off:Math.max(off,natural-top);
-      nav.classList.toggle('is-docked',floating);
-      nav.classList.toggle('is-dock-animated',floating&&animated);
-      nav.classList.toggle('is-dock-offscreen',!shown&&past&&natural+height<=0);
-      nav.style.setProperty('--filter-y',offset+'px');
+      const dockAnimated=floating&&animated,offscreen=!shown&&past&&natural+height<=0;
+      const flags=[floating,dockAnimated,offscreen].join(':');
+      if(flags!==lastFlags){
+        lastFlags=flags;
+        nav.classList.toggle('is-docked',floating);
+        nav.classList.toggle('is-dock-animated',dockAnimated);
+        nav.classList.toggle('is-dock-offscreen',offscreen);
+      }
+      if(offset!==lastOffset){lastOffset=offset;nav.style.setProperty('--filter-y',offset+'px');}
     }
     function schedule(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;update();});}
     function reset(){if(frame){cancelAnimationFrame(frame);frame=0;}update(true);}
@@ -820,7 +840,7 @@
   // Optional diagnostics are only enabled for a deliberately opened test
   // URL, never during ordinary visits and with no visible UI or telemetry.
   function observeCarouselFrames(){
-    if(!new URLSearchParams(location.search).has('motion-debug'))return ()=>{};
+    if(!motionDebug)return ()=>{};
     const intervals=[];let previous=0,frame=0,stopped=false;
     const tick=t=>{
       if(stopped)return;
@@ -829,6 +849,7 @@
     frame=requestAnimationFrame(tick);
     return (p,index)=>{
       stopped=true;cancelAnimationFrame(frame);
+      if(!p)return;
       const sorted=[...intervals].sort((a,b)=>a-b),n=sorted.length;
       const avg=n?sorted.reduce((a,b)=>a+b,0)/n:0;
       console.debug('portfolio-carousel-metrics '+JSON.stringify({project:p.id,slide:index+1,frames:n,
@@ -873,9 +894,9 @@
     // (a stalled raster frame would otherwise jump ahead).
     galleryAnimations=moves.flatMap(([card,dest,role])=>animatePlane(card,dest,role));
     await Promise.allSettled(galleryAnimations.map(a=>a.finished));
-    if(revision!==galleryRevision||activeProject!==p)return;
+    if(revision!==galleryRevision||activeProject!==p){stopMetrics();return;}
     stopMetrics(p,nextSlide);
-    if(new URLSearchParams(location.search).has('motion-debug'))console.debug('portfolio-carousel-latency '+JSON.stringify({project:p.id,slide:nextSlide+1,setupMs:+(started-pressed).toFixed(1),totalMs:+(performance.now()-pressed).toFixed(1)}));
+    if(motionDebug)console.debug('portfolio-carousel-latency '+JSON.stringify({project:p.id,slide:nextSlide+1,setupMs:+(started-pressed).toFixed(1),totalMs:+(performance.now()-pressed).toFixed(1)}));
     finishFlight();
   }
   function resizeCarousel(){
@@ -905,7 +926,6 @@
     if(focused===prevControl||focused===inlinePrevControl)(touchNavigation.matches?inlinePrevControl:prevControl).focus({preventScroll:true});
     if(focused===nextControl||focused===inlineNextControl)(touchNavigation.matches?inlineNextControl:nextControl).focus({preventScroll:true});
   });
-  const finePointer=matchMedia('(hover:hover) and (pointer:fine)');
   function containsPoint(el,x,y,padX=0,padY=0){
     if(!el)return false;
     const r=el.getBoundingClientRect();
@@ -917,9 +937,9 @@
     if(!activeProject||closePending)return 'none';
     const multiple=activeProject.media.length>1,main=featured.firstElementChild;
     if(containsPoint(title.parentElement,x,y))return 'none';
-    if(containsPoint(main,x,y))return multiple?'center':'none';
+    const central=main?.getBoundingClientRect();
+    if(central&&central.width>0&&central.height>0&&x>=central.left&&x<=central.right&&y>=central.top&&y<=central.bottom)return multiple?'center':'none';
     if(multiple){
-      const central=main?.getBoundingClientRect();
       for(const [side,action] of [[prevPreview,'left'],[nextPreview,'right']]){
         const el=side.firstElementChild;if(!el)continue;
         const r=el.getBoundingClientRect();
