@@ -525,252 +525,244 @@
     if(docked)scrollFilters.scrollToStart();
     else scrollFilters.reset();
   }));
-  // Use already-decoded detached neighbors instead of creating another
-  // image element for the same resource at the moment of navigation.
-  let neighborPreloads=new Map(),preloadRevision=0,preloadTask=0;
-  function galleryMedia(m,{thumb=false}={}){
-    const key=thumb?m.thumb:m.src;
-    const ready=neighborPreloads.get(key);
-    if(ready&&!ready.isConnected){
-      neighborPreloads.delete(key);
-      ready.fetchPriority=thumb?'auto':'high';
-      return ready;
-    }
-    return mediaElement(m,{thumb,priority:thumb?'auto':'high'});
-  }
-  // Motion surfaces are screen-sized rasters. The original image remains
-  // the gallery's stationary image; no original assets are changed.
-  // A cache holds at most the current and two adjacent sharp surfaces.
-  const sharpSurfaces=new Map();
-  let rasterLimits=null;
-  function releaseSharp(key){
-    const promise=sharpSurfaces.get(key);sharpSurfaces.delete(key);
-    promise?.then(surface=>{if(surface&&!surface.isConnected){surface.width=0;surface.height=0;}});
-  }
-  function resetMotionSurfaces(){for(const key of sharpSurfaces.keys())releaseSharp(key);rasterLimits=null;}
+  // Multi-image projects use five reusable image planes. The existing
+  // gallery remains the layout/hit-test geometry, not a second painted copy.
+  // No canvas, bitmap copy, full-size decode or forced animation seek on click.
+  let planes=[],fullImages=new Map(),flight=null,rasterLimits=null,initialPreview=null;
+  const wrap=(p,i)=>(i%p.media.length+p.media.length)%p.media.length;
   function imageLimits(){
     if(rasterLimits)return rasterLimits;
     const media=featured.firstElementChild;
-    if(!media)return {w:innerWidth,h:innerHeight,dpr:Math.min(devicePixelRatio||1,2)};
+    if(!media)return {w:innerWidth,h:innerHeight};
     const css=getComputedStyle(media),probe=document.createElement('div');
     Object.assign(probe.style,{position:'absolute',visibility:'hidden',pointerEvents:'none',
       width:css.maxWidth,height:css.maxHeight,maxWidth:'none',maxHeight:'none'});
     lightbox.append(probe);const bounds=probe.getBoundingClientRect();probe.remove();
-    rasterLimits={w:bounds.width||innerWidth,h:bounds.height||innerHeight,dpr:Math.min(devicePixelRatio||1,2)};
+    rasterLimits={w:bounds.width||innerWidth,h:bounds.height||innerHeight};
     return rasterLimits;
   }
-  function imageKey(img){return img.currentSrc||img.src;}
-  function rasterSize(img){
-    const {w,h,dpr}=imageLimits(),nw=img.naturalWidth,nh=img.naturalHeight;
-    // Do not upscale beyond the actual resource; the longest side of a
-    // transition surface is bounded even on very high-density displays.
-    const scale=Math.min(1,w*dpr/nw,h*dpr/nh,2200/Math.max(nw,nh));
-    return {w:Math.max(1,Math.round(nw*scale)),h:Math.max(1,Math.round(nh*scale))};
+  function mainSize(m){
+    const {w,h}=imageLimits(),s=Math.min(1,w/m.width,h/m.height,2200/Math.max(m.width,m.height));
+    return {w:m.width*s,h:m.height*s};
   }
-  async function createSharpSurface(img){
-    if(!img?.naturalWidth||!img.naturalHeight)return null;
-    const {w,h}=rasterSize(img),canvas=document.createElement('canvas');
-    canvas.width=w;canvas.height=h;
-    // Resize asynchronously where the browser supports it, then transfer
-    // the already-sized bitmap. Safari/older browsers use a one-time draw.
-    if(typeof createImageBitmap==='function'){
-      let bitmap=null;
-      try{
-        bitmap=await createImageBitmap(img,{resizeWidth:w,resizeHeight:h,resizeQuality:'high'});
-        if(bitmap.width===w&&bitmap.height===h){
-          const ctx=canvas.getContext('bitmaprenderer');
-          if(ctx){ctx.transferFromImageBitmap(bitmap);return canvas;}
-        }
-        const ctx=canvas.getContext('2d');if(!ctx){bitmap.close();return null;}
-        ctx.drawImage(bitmap,0,0,w,h);bitmap.close();return canvas;
-      }catch{bitmap?.close?.();}
-    }
-    const ctx=canvas.getContext('2d');if(!ctx)return null;
-    try{ctx.drawImage(img,0,0,w,h);return canvas;}catch{return null;}
-  }
-  function sharpSurface(img){
-    if(!img?.naturalWidth||!img.naturalHeight)return Promise.resolve(null);
-    const key=imageKey(img);
-    let promise=sharpSurfaces.get(key);
-    if(!promise){
-      promise=createSharpSurface(img).catch(()=>null);
-      sharpSurfaces.set(key,promise);
-      promise.then(surface=>{if(!surface&&sharpSurfaces.get(key)===promise)sharpSurfaces.delete(key);});
-    }
-    return promise;
-  }
-  function trimMotionSurfaces(p,index){
-    const allowed=new Set();
-    for(const delta of [-1,0,1]){
-      const m=p.media[(index+delta+p.media.length)%p.media.length];
-      allowed.add(new URL(m.src,document.baseURI).href);allowed.add(new URL(m.thumb,document.baseURI).href);
-    }
-    for(const key of sharpSurfaces.keys())if(!allowed.has(key))releaseSharp(key);
-  }
-  function roundedPath(ctx,x,y,w,h,r){
-    r=Math.min(r,w/2,h/2);ctx.beginPath();
-    ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);
-    ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();
-  }
-  // Render only at the side slot's resolution and bake its constant blur
-  // into pixels. Padding preserves the original soft edges; the filtered
-  // image is never re-rasterized by CSS while the card scales or moves.
-  function makeBlurSurface(img,slot){
-    const dpr=Math.min(devicePixelRatio||1,1.75,960/Math.max(slot.w,slot.h));
-    const w=Math.max(1,Math.round(slot.w*dpr)),h=Math.max(1,Math.round(slot.h*dpr));
-    const radius=slot.radius*dpr,blur=slot.blur*dpr;
-    const pad=Math.max(2,Math.ceil(blur*3));
-    const source=document.createElement('canvas');source.width=w;source.height=h;
-    const ctx=source.getContext('2d');
-    if(!ctx)return null;
-    roundedPath(ctx,0,0,w,h,radius);ctx.clip();
-    try{ctx.drawImage(img,0,0,w,h);}catch{return null;}
-    const canvas=document.createElement('canvas');canvas.width=w+2*pad;canvas.height=h+2*pad;
-    const out=canvas.getContext('2d');
-    if(!out)return null;
-    let baked=false;
-    if('filter' in out){
-      out.filter=`blur(${blur}px)`;baked=out.filter!=='none';
-    }
-    if(baked){
-      out.drawImage(source,pad,pad);source.width=0;source.height=0;
-      // Express the raster's padding relative to the unblurred artwork.
-      // This is independent of any subsequent compositor scale.
-      return {canvas,padX:pad/w,padY:pad/h,cssBlur:0};
-    }
-    // Some Safari versions do not implement CanvasRenderingContext2D.filter.
-    // Retain one static, small CSS-filtered texture instead, never a
-    // per-frame animated blur or a full-size original.
-    canvas.width=0;canvas.height=0;
-    return {canvas:source,padX:0,padY:0,cssBlur:slot.blur};
-  }
-  function prepareSlide(p,index){
-    const total=p.media.length;
-    const media=galleryMedia(p.media[index]);
-    const previous=total>1?galleryMedia(p.media[(index-1+total)%total],{thumb:true}):null;
-    const next=total>1?galleryMedia(p.media[(index+1)%total],{thumb:true}):null;
-    return {media,previous,next};
-  }
-  function stopNeighborPreloads(){
-    preloadRevision++;
-    if(preloadTask){
-      if(window.cancelIdleCallback)cancelIdleCallback(preloadTask);else clearTimeout(preloadTask);
-      preloadTask=0;
-    }
-  }
-  function discardNeighbor(key){
-    const img=neighborPreloads.get(key);neighborPreloads.delete(key);
-    if(img&&!img.isConnected&&!img.complete)img.removeAttribute('src');
-  }
-  function clearNeighborPreloads(){for(const key of neighborPreloads.keys())discardNeighbor(key);}
-  function preloadNeighbors(p,index){
-    stopNeighborPreloads();
-    if(p.media.length<2)return;
-    if(motion.matches)resetMotionSurfaces();else trimMotionSurfaces(p,index);
-    const current=featured.firstElementChild;
-    const revision=preloadRevision,queue=[],seen=new Set();
-    // Warm the next original and outer preview in the likely direction
-    // first, then the other direction. On explicitly data-saving or very
-    // slow connections only prefetch the small previews; direct navigation
-    // always requests the chosen full-quality original.
-    const tasks=constrainedConnection()?[[2,true],[-2,true]]:[[1,false],[2,true],[-1,false],[-2,true]];
-    for(const [delta,thumb] of tasks){
-      const m=p.media[(index+delta+p.media.length)%p.media.length];
-      const key=thumb?m.thumb:m.src;
-      if(m.kind!=='image'||seen.has(key))continue;
-      seen.add(key);
-      if(!neighborPreloads.has(key))queue.push({m,thumb,key});
-    }
-    for(const key of neighborPreloads.keys())if(!seen.has(key))discardNeighbor(key);
-    const mainKey=current?.tagName==='IMG'?imageKey(current):'';
-    if(!motion.matches&&mainKey&&!sharpSurfaces.has(mainKey))queue.unshift({current});
-    const valid=()=>preloadRevision===revision&&activeProject===p&&slide===index&&!transitioning&&!closePending&&!document.hidden;
-    const schedule=()=>{
-      if(!valid()||!queue.length)return;
-      preloadTask=window.requestIdleCallback?requestIdleCallback(run,{timeout:600}):setTimeout(run,100);
-    };
-    async function run(){
-      preloadTask=0;if(!valid())return;
-      const task=queue.shift();
-      if(task.current){
-        try{await task.current.decode();if(valid()&&!motion.matches)await sharpSurface(task.current);}catch{}
-      }else{
-        const {m,thumb,key}=task;
-        const im=mediaElement(m,{thumb,priority:'low'});
-        neighborPreloads.set(key,im);
-        try{await im.decode();if(!thumb&&valid()&&!motion.matches)await sharpSurface(im);}
-        catch{if(neighborPreloads.get(key)===im)neighborPreloads.delete(key);}
-      }
-      schedule();
-    }
-    schedule();
-  }
-  // Resolve exactly the existing responsive image caps against catalog
-  // dimensions before displaying a cold thumbnail. Its intrinsic resolution
-  // is smaller than the original, but its on-screen rectangle is identical.
-  let initialPreview=null;
   function fitInitialPreview(preview,info){
-    const bounds=imageLimits();
-    const scale=Math.min(1,bounds.w/info.width,bounds.h/info.height);
+    const bounds=imageLimits(),scale=Math.min(1,bounds.w/info.width,bounds.h/info.height);
     preview.style.width=info.width*scale+'px';preview.style.height=info.height*scale+'px';
   }
-  function renderInitialGallery(p){
-    initialPreview=null;
-    const info=p.media[0];
-    if(info.kind!=='image'){renderGallery();return;}
-    const prepared=prepareSlide(p,0),original=prepared.media;
-    original.fetchPriority='high';
-    // A cached full-size picture can be displayed immediately. Otherwise
-    // show its own small preview while the original decodes asynchronously.
-    if(original.complete&&original.naturalWidth){renderGallery(prepared);return;}
-    const preview=galleryMedia(info,{thumb:true});
-    prepared.media=preview;renderGallery(prepared,false);fitInitialPreview(preview,info);
+  function renderSingle(p){
+    const info=p.media[0],original=mediaElement(info,{priority:'high'});
+    lightbox.classList.add('is-single');gallery.classList.remove('persistent-gallery');
+    title.textContent=p.title;count.textContent='01 / 01';
+    prevPreview.replaceChildren();nextPreview.replaceChildren();
+    original.setAttribute('aria-label',p.title);if(original.tagName==='IMG')original.alt=p.title;
+    if(info.kind==='video'){
+      original.preload='auto';featured.replaceChildren(original);updateVideos();return;
+    }
+    if(original.complete&&original.naturalWidth){featured.replaceChildren(original);return;}
+    const preview=mediaElement(info,{thumb:true,priority:'high'});preview.alt=p.title;
+    featured.replaceChildren(preview);fitInitialPreview(preview,info);
     const state={p,preview,info};initialPreview=state;
     original.decode().then(()=>{
-      if(initialPreview!==state||activeProject!==p||slide!==0||featured.firstElementChild!==preview)return;
-      original.setAttribute('aria-label',p.title);original.alt=preview.alt;
-      featured.replaceChildren(original);initialPreview=null;
-      if(!transitioning)preloadNeighbors(p,slide);
-      if(lastPointer)positionCursor(lastPointer);
-    }).catch(()=>{
-      if(initialPreview===state){initialPreview=null;if(!transitioning)preloadNeighbors(p,slide);}
+      if(initialPreview!==state||activeProject!==p||featured.firstElementChild!==preview)return;
+      featured.replaceChildren(original);initialPreview=null;if(lastPointer)positionCursor(lastPointer);
+    }).catch(()=>{if(initialPreview===state)initialPreview=null;});
+  }
+  // A source-less geometry image has a definite catalog ratio even while
+  // the actual media is cold. Its dimensions do not shift on image decode.
+  function geometry(){
+    const el=document.createElement('img');el.alt='';el.setAttribute('aria-hidden','true');return el;
+  }
+  function installGeometry(p,index){
+    lightbox.classList.remove('is-single');gallery.classList.add('persistent-gallery');
+    if(!featured.firstElementChild||!featured.firstElementChild.hasAttribute('aria-hidden')){
+      featured.replaceChildren(geometry());prevPreview.replaceChildren(geometry());nextPreview.replaceChildren(geometry());
+    }
+    title.textContent=p.title;
+    count.textContent=String(index+1).padStart(2,'0')+' / '+String(p.media.length).padStart(2,'0');
+    const center=featured.firstElementChild,m=p.media[index],size=mainSize(m);
+    Object.assign(center.style,{width:size.w+'px',height:size.h+'px',aspectRatio:m.width+' / '+m.height});
+    for(const [parent,j] of [[prevPreview,wrap(p,index-1)],[nextPreview,wrap(p,index+1)]]){
+      const el=parent.firstElementChild,info=p.media[j];
+      const maxH=parseFloat(getComputedStyle(el).maxHeight)||innerHeight*.42;
+      const k=Math.min(1,840/info.width,1240/info.height,maxH/info.height);
+      const width=Math.min(parent.getBoundingClientRect().width,info.width*k);
+      el.style.aspectRatio=info.width+' / '+info.height;
+      el.style.width=width+'px';
+      el.style.height=(width*info.height/info.width)+'px';
+    }
+    return gallerySlots();
+  }
+  function gallerySlots(){
+    return [prevPreview.firstElementChild,featured.firstElementChild,nextPreview.firstElementChild].map((el,i)=>{
+      if(!el)return null;
+      const r=el.getBoundingClientRect(),css=getComputedStyle(el),side=i===1?null:el.parentElement;
+      return {el,x:r.left,y:r.top,w:r.width,h:r.height,
+        opacity:side?Number(getComputedStyle(side).opacity):1,
+        blur:side?Number(css.filter.match(/blur\(([\d.]+)px\)/)?.[1])||0:0,
+        radius:parseFloat(css.borderTopLeftRadius)||0};
     });
   }
-  function renderGallery(prepared,preload=true){
-    const p=activeProject;if(!p)return;
-    const total=p.media.length;
-    lightbox.classList.toggle('is-single',total===1);
-    lightbox.classList.remove('has-pointer');
-    const old=featured.querySelector('video');if(old)old.pause();
-    const {media,previous,next}=prepared||prepareSlide(p,slide);media.setAttribute('aria-label',p.title);
-    if(media.tagName==='IMG')media.alt=p.title+(total>1?' — image '+(slide+1):'');
-    if(media.tagName==='VIDEO'){media.preload='auto';}
-    featured.replaceChildren(media);
-    title.textContent=p.title;
-    count.textContent=String(slide+1).padStart(2,'0')+' / '+String(total).padStart(2,'0');
-    prevPreview.replaceChildren();nextPreview.replaceChildren();
-    if(total>1){
-      prevPreview.append(previous);
-      nextPreview.append(next);
-    }
-    updateVideos();
-    if(preload)preloadNeighbors(p,slide);
-    if(lastPointer)positionCursor(lastPointer);
+  const transformFor=(card,s)=>'translate3d('+s.x+'px,'+s.y+'px,0) scale('+(s.w/card.w)+','+(s.h/card.h)+')';
+  const outside=(s,d)=>({...s,x:d<0?-s.w-24:innerWidth+24,opacity:s.opacity});
+  function configureSharp(card,img){
+    img.className='carousel-crisp';img.alt='';img.draggable=false;
+    img.style.borderRadius=card.radius+'px';img.style.opacity=card.role===0?'1':'0';
   }
-  function clearGalleryAnimation(){
-    galleryRevision++;transitioning=false;queuedDirection=0;
-    for(const animation of galleryAnimations)animation.cancel();
-    galleryAnimations=[];
-    if(carouselLayer){
-      const transient=carouselLayer.querySelectorAll('canvas[data-motion-transient]');
-      carouselLayer.remove();for(const canvas of transient){canvas.width=0;canvas.height=0;}
+  function installThumb(card){
+    if(card.sharp===card.thumb)return;
+    if(card.sharp?.isConnected)card.sharp.replaceWith(card.thumb);
+    else card.node.append(card.thumb);
+    card.sharp=card.thumb;configureSharp(card,card.thumb);
+  }
+  function createPlane(){
+    const node=document.createElement('div');node.className='carousel-plane';
+    carouselLayer.append(node);
+    return {node,index:-1,w:1,h:1,radius:0,role:2,thumb:null,soft:null,sharp:null,slot:null};
+  }
+  function sizePlane(card,p){
+    const size=mainSize(p.media[card.index]);
+    card.w=size.w;card.h=size.h;
+    card.radius=Number.parseFloat(getComputedStyle(featured.firstElementChild).borderTopLeftRadius)||0;
+    Object.assign(card.node.style,{width:card.w+'px',height:card.h+'px'});
+    if(card.sharp)card.sharp.style.borderRadius=card.radius+'px';
+  }
+  function assignPlane(card,p,index){
+    card.index=index;card.role=2;
+    const info=p.media[index];sizePlane(card,p);
+    card.thumb=mediaElement(info,{thumb:true,priority:'auto'});
+    card.soft=mediaElement(info,{thumb:true,priority:'low'});card.soft.className='carousel-soft';
+    card.sharp=card.thumb;configureSharp(card,card.thumb);
+    card.node.replaceChildren(card.soft,card.thumb);
+    card.node.setAttribute('aria-hidden','true');
+  }
+  // The soft image is a small, constant filtered layer. Its blur does not
+  // animate; only its parent transform and its opacity are composited.
+  function setSoftGeometry(card,s){
+    const w=Math.max(1,s.w),h=Math.max(1,s.h);
+    Object.assign(card.soft.style,{width:w+'px',height:h+'px',
+      borderRadius:s.radius+'px',filter:'blur('+s.blur+'px)',
+      transform:'scale('+(card.w/w)+','+(card.h/h)+')'});
+  }
+  function setSlot(card,s,role,softGeometry=s){
+    card.slot=s;card.role=role;
+    card.node.style.transform=transformFor(card,s);card.node.style.opacity=String(s.opacity);
+    card.node.setAttribute('aria-hidden',role===0?'false':'true');
+    card.sharp.alt=role===0?activeProject.title+' — image '+(card.index+1):'';
+    card.sharp.style.opacity=role===0?'1':'0';
+    card.soft.style.opacity=role===0?'0':'1';
+    if(softGeometry.blur)setSoftGeometry(card,softGeometry);
+  }
+  function restSlots(slots){
+    const [left,center,right]=slots;
+    planes.forEach((card,index)=>{card.node.style.zIndex=String(index+1);});
+    setSlot(planes[0],outside(left,-1),-2,left);
+    setSlot(planes[1],left,-1,left);setSlot(planes[2],center,0,right);
+    setSlot(planes[3],right,1,right);setSlot(planes[4],outside(right,1),2,right);
+  }
+  function mountFull(card,entry){
+    if(!entry?.ready||card.sharp===entry.img)return;
+    const other=planes.find(c=>c!==card&&c.sharp===entry.img);
+    if(other){
+      if(card.role!==0)return; // repeated image in a two-frame project
+      installThumb(other);
     }
-    carouselLayer=null;gallery.classList.remove('is-sliding');
+    if(card.sharp?.isConnected)card.sharp.replaceWith(entry.img);
+    else card.node.append(entry.img);
+    card.sharp=entry.img;configureSharp(card,entry.img);
+    card.sharp.alt=card.role===0?activeProject.title+' — image '+(card.index+1):'';
+  }
+  function applyFulls(){
+    if(transitioning||!activeProject||!planes.length)return;
+    // Only the settled center receives a full-size texture. The incoming
+    // plane already holds a decoded thumbnail, not a new GPU upload.
+    for(const c of [planes[0],planes[1],planes[3],planes[4]])installThumb(c);
+    mountFull(planes[2],fullImages.get(planes[2].index));
+  }
+  function ensureFull(p,index,priority='low'){
+    let entry=fullImages.get(index);
+    if(entry){if(priority==='high')entry.img.fetchPriority='high';return;}
+    const img=mediaElement(p.media[index],{priority});
+    entry={img,ready:false};fullImages.set(index,entry);
+    img.decode().then(()=>{
+      if(activeProject!==p||fullImages.get(index)!==entry)return;
+      entry.ready=true;applyFulls();
+    }).catch(()=>{if(fullImages.get(index)===entry)fullImages.delete(index);});
+  }
+  function trimFulls(p){
+    const allowed=new Set([slide,wrap(p,slide-1),wrap(p,slide+1)]);
+    for(const [index,entry] of fullImages){
+      if(allowed.has(index))continue;
+      const card=planes.find(c=>c.sharp===entry.img);if(card)installThumb(card);
+      if(!entry.img.complete&&!entry.img.isConnected)entry.img.removeAttribute('src');
+      fullImages.delete(index);
+    }
+  }
+  function warmNeighbors(){
+    if(!activeProject||!planes.length||transitioning||document.hidden||closePending)return;
+    const p=activeProject;trimFulls(p);applyFulls();
+    ensureFull(p,slide,'high');
+    if(!constrainedConnection()){
+      ensureFull(p,wrap(p,slide+1));ensureFull(p,wrap(p,slide-1));
+    }
+  }
+  function destroyCarousel(){
+    galleryRevision++;transitioning=false;queuedDirection=0;flight=null;
+    for(const a of galleryAnimations)a.cancel();galleryAnimations=[];
+    if(carouselLayer)carouselLayer.remove();
+    for(const c of planes)for(const img of [c.thumb,c.soft])if(img&&!img.complete&&!img.isConnected)img.removeAttribute('src');
+    carouselLayer=null;planes=[];
+    for(const {img} of fullImages.values())if(!img.complete&&!img.isConnected)img.removeAttribute('src');
+    fullImages.clear();rasterLimits=null;
+    gallery.classList.remove('persistent-gallery');
+  }
+  function startCarousel(p){
+    const slots=installGeometry(p,0);
+    carouselLayer=document.createElement('div');carouselLayer.className='carousel-motion persistent-carousel';
+    lightbox.append(carouselLayer);
+    // The immediate three previews are requested first; outer planes warm
+    // simultaneously at low network cost, not after the full-res decodes.
+    planes=Array.from({length:5},createPlane);
+    for(const n of [2,3,1,4,0])assignPlane(planes[n],p,wrap(p,n-2));
+    restSlots(slots);warmNeighbors();
+  }
+  function animatePlane(card,dest,role){
+    const start=card.slot,fromCenter=card.role===0,toCenter=role===0;
+    if(fromCenter&&!toCenter)setSoftGeometry(card,dest);
+    if(Math.abs(card.role)===2)setSoftGeometry(card,dest);
+    const opts={duration:GALLERY_DURATION,easing:GALLERY_EASING,fill:'forwards'};
+    const list=[card.node.animate([
+      {transform:transformFor(card,start),opacity:start.opacity},
+      {transform:transformFor(card,dest),opacity:dest.opacity}
+    ],opts)];
+    if(fromCenter!==toCenter){
+      if(toCenter){
+        list.push(card.soft.animate([{opacity:1},{opacity:1,offset:.35},{opacity:0}],opts));
+        list.push(card.sharp.animate([{opacity:0},{opacity:1,offset:.65},{opacity:1}],opts));
+      }else{
+        list.push(card.soft.animate([{opacity:0},{opacity:1,offset:.65},{opacity:1}],opts));
+        list.push(card.sharp.animate([{opacity:1},{opacity:1,offset:.35},{opacity:0}],opts));
+      }
+    }
+    return list;
+  }
+  function finishFlight(resize=false){
+    if(!flight)return;
+    const {p,delta,to}=flight,queued=queuedDirection;flight=null;queuedDirection=0;
+    // Commit final inline transforms before canceling the finished effects.
+    // Only one edge enters and one leaves; rotate the same five planes.
+    if(delta>0){const recycled=planes.shift();planes.push(recycled);assignPlane(recycled,p,wrap(p,slide+2));}
+    else{const recycled=planes.pop();planes.unshift(recycled);assignPlane(recycled,p,wrap(p,slide-2));}
+    const slots=resize?installGeometry(p,slide):to;
+    if(resize)for(const card of planes)sizePlane(card,p);
+    restSlots(slots);
+    for(const a of galleryAnimations)a.cancel();galleryAnimations=[];
+    transitioning=false;delete carouselLayer.dataset.moving;trimFulls(p);
+    if(lastPointer)positionCursor(lastPointer);
+    if(queued&&!closePending)change(queued);else warmNeighbors();
   }
   function openProject(id,button,writeHistory,openedByPointer=false){
     const p=byId.get(id);if(!p)return;
-    stopNeighborPreloads();clearNeighborPreloads();resetMotionSurfaces();initialPreview=null;
-    clearGalleryAnimation();window.getSelection()?.removeAllRanges();
+    initialPreview=null;destroyCarousel();window.getSelection()?.removeAllRanges();
     const fresh=!activeProject;
     if(fresh){
       pointerOpenedProject=openedByPointer;
@@ -785,16 +777,17 @@
     activeProject=p;slide=0;lastPointer=null;closePending=false;downAction=null;
     scrollFilters.reset();
     if(writeHistory)history.pushState({portfolioProject:id},'', '#'+id);
-    renderInitialGallery(p);if(p.media.length>1)imageLimits();lightbox.focus({preventScroll:true});
+    if(p.media.length>1)startCarousel(p);else renderSingle(p);
+    updateVideos();lightbox.focus({preventScroll:true});
   }
   function closeProject(writeHistory=true){
     if(!activeProject||(writeHistory&&closePending))return;
-    stopNeighborPreloads();initialPreview=null;clearGalleryAnimation();
-    if(writeHistory&&history.state?.portfolioProject){closePending=true;history.back();return;}
+    if(writeHistory&&history.state?.portfolioProject){closePending=true;queuedDirection=0;history.back();return;}
+    initialPreview=null;destroyCarousel();
     closePending=false;downAction=null;lastPointer=null;
     if(writeHistory&&location.hash)history.replaceState(null,'',location.pathname+location.search);
     const video=featured.querySelector('video');if(video)video.pause();
-    activeProject=null;clearNeighborPreloads();resetMotionSurfaces();lightbox.hidden=true;lightbox.classList.remove('has-pointer');
+    activeProject=null;lightbox.hidden=true;lightbox.classList.remove('has-pointer');
     featured.replaceChildren();prevPreview.replaceChildren();nextPreview.replaceChildren();
     portfolio.inert=false;
     document.body.style.overflow='';document.body.style.paddingRight='';
@@ -813,65 +806,6 @@
     }
     target.focus({preventScroll:true});
     if(document.activeElement!==target)target.classList.remove('return-focus-muted');
-  }
-  function gallerySlots(){
-    return [prevPreview.firstElementChild,featured.firstElementChild,nextPreview.firstElementChild].map((el,i)=>{
-      if(!el)return null;
-      const r=el.getBoundingClientRect(),css=getComputedStyle(el);
-      const side=i===1?null:el.parentElement;
-      return {el,x:r.left,y:r.top,w:r.width,h:r.height,
-        opacity:side?Number(getComputedStyle(side).opacity):1,
-        blur:side?Number(css.filter.match(/blur\(([\d.]+)px\)/)?.[1])||0:0,
-        radius:parseFloat(css.borderTopLeftRadius)||0};
-    });
-  }
-  // All four moving planes retain the approved motion path, easing, timing
-  // and side-opacity progression. Only cheap transform/opacity keyframes
-  // run once the raster textures are prepared.
-  function animateCarouselCard(el,from,to,blurImage=null,sharp=null,soft=null){
-    const base=from.w>=to.w?from:to,w=base.w,h=base.h;
-    const plane=document.createElement('div');plane.className='carousel-plane';
-    Object.assign(plane.style,{width:w+'px',height:h+'px'});
-    carouselLayer.append(plane);
-    const mountSharp=image=>{
-      Object.assign(image.style,{left:'0',top:'0',width:'100%',height:'100%',
-        borderRadius:base.radius+'px',filter:'none',transform:'none'});
-      plane.append(image);
-    };
-    const side=from.blur?from:to;
-    const mountSoft=()=>{
-      if(soft){
-        const {canvas,padX,padY,cssBlur}=soft;
-        canvas.dataset.motionTransient='true';
-        Object.assign(canvas.style,{left:-padX*w+'px',top:-padY*h+'px',
-          width:w*(1+2*padX)+'px',height:h*(1+2*padY)+'px',
-          borderRadius:'0',filter:cssBlur?`blur(${cssBlur/Math.max(side.w/w,.01)}px)`:'none',transform:'none'});
-        plane.append(canvas);return canvas;
-      }
-      // Graceful fallback for unavailable canvas contexts.
-      const image=blurImage||el;
-      Object.assign(image.style,{width:'100%',height:'100%',borderRadius:base.radius+'px',
-        filter:side.blur?`blur(${side.blur/Math.max(side.w/w,.01)}px)`:'none',transform:'none'});
-      plane.append(image);return image;
-    };
-    const stage=(node,frames)=>{
-      const animation=node.animate(frames,{duration:GALLERY_DURATION,easing:GALLERY_EASING,fill:'both'});
-      animation.pause();animation.currentTime=0;return animation;
-    };
-    const key=slot=>({transform:`translate3d(${slot.x}px,${slot.y}px,0) scale(${slot.w/w},${slot.h/h})`,opacity:slot.opacity});
-    const animations=[stage(plane,[key(from),key(to)])];
-    if(blurImage){
-      const blurred=mountSoft(),crisp=sharp||el;mountSharp(crisp);
-      blurred.classList.add('carousel-fading');crisp.classList.add('carousel-fading');
-      if(from.blur){
-        animations.push(stage(blurred,[{opacity:1},{opacity:1,offset:.35},{opacity:0}]));
-        animations.push(stage(crisp,[{opacity:0},{opacity:1,offset:.65},{opacity:1}]));
-      }else{
-        animations.push(stage(blurred,[{opacity:0},{opacity:1,offset:.65},{opacity:1}]));
-        animations.push(stage(crisp,[{opacity:1},{opacity:1,offset:.35},{opacity:0}]));
-      }
-    }else mountSoft();
-    return animations;
   }
   // Optional diagnostics are only enabled for a deliberately opened test
   // URL, never during ordinary visits and with no visible UI or telemetry.
@@ -893,90 +827,64 @@
     };
   }
   async function change(delta){
-    if(!activeProject||closePending||activeProject.media.length<2)return;
+    if(!activeProject||closePending||activeProject.media.length<2||!planes.length)return;
     if(transitioning){queuedDirection=delta;return;}
-    stopNeighborPreloads();
-    const p=activeProject,nextSlide=(slide+delta+p.media.length)%p.media.length;
-    if(motion.matches||!gallery.animate){initialPreview=null;slide=nextSlide;renderGallery();return;}
     transitioning=true;
-    const revision=++galleryRevision,prepared=prepareSlide(p,nextSlide);
-    const incoming=[prepared.media,prepared.previous,prepared.next];
-    // Never measure a half-loaded side rectangle. The old gallery stays in
-    // place until the actual destination and moving textures are decoded.
-    const current=[prevPreview.firstElementChild,featured.firstElementChild,nextPreview.firstElementChild];
-    await Promise.all([...incoming,...current.filter(el=>el&&!el.complete)].filter(el=>el?.tagName==='IMG').map(el=>el.decode().catch(()=>{})));
-    if(revision!==galleryRevision||activeProject!==p)return;
-    if(motion.matches){initialPreview=null;slide=nextSlide;transitioning=false;queuedDirection=0;renderGallery(prepared);return;}
-    // The existing gallery stays on screen while both sharp textures are
-    // resized; no original image is decoded, copied or uploaded mid-flight.
-    let currentMain=featured.firstElementChild;
-    let [outgoingSharp,incomingSharp]=await Promise.all([sharpSurface(currentMain),sharpSurface(prepared.media)]);
-    if(revision!==galleryRevision||activeProject!==p)return;
-    // An initial thumbnail may have been replaced while preparation ran.
-    if(currentMain!==featured.firstElementChild){
-      currentMain=featured.firstElementChild;
-      outgoingSharp=await sharpSurface(currentMain);
-      if(revision!==galleryRevision||activeProject!==p)return;
+    const p=activeProject,revision=++galleryRevision,pressed=performance.now();
+    const incoming=planes[delta>0?3:1],nextSlide=wrap(p,slide+delta);
+    // The preview already visible at the side carries the transition.
+    // Only a genuinely cold incoming image can delay navigation; never
+    // await the full original or the outer preview.
+    if(!incoming.thumb.complete||!incoming.thumb.naturalWidth){
+      try{await incoming.thumb.decode();}catch{
+        if(revision===galleryRevision){transitioning=false;queuedDirection=0;warmNeighbors();}return;
+      }
     }
-    if(motion.matches){initialPreview=null;slide=nextSlide;transitioning=false;queuedDirection=0;renderGallery(prepared);return;}
-    const from=gallerySlots();
-    initialPreview=null;slide=nextSlide;
-    renderGallery(prepared,false);
-    const to=gallerySlots();
-    const usable=slots=>slots.every(slot=>slot&&slot.w>0&&slot.h>0&&slot.el.tagName==='IMG'&&slot.el.naturalWidth>0);
-    if(!usable(from)||!usable(to)||incoming.some(el=>el.tagName==='IMG'&&!el.naturalWidth)){
-      const queued=queuedDirection;clearGalleryAnimation();preloadNeighbors(p,slide);if(queued)change(queued);return;
-    }
-    const offLeft=slot=>({...slot,x:-slot.w-24});
-    const offRight=slot=>({...slot,x:innerWidth+24});
-    // Build all soft textures before committing the first moving frame.
-    // Originals in the new gallery are left intact for a seamless handoff.
-    const outer=delta>0?to[2]:to[0],outgoingSide=delta>0?to[0]:to[2],incomingSide=delta>0?from[2]:from[0];
-    const outerSoft=makeBlurSurface(outer.el,outer);
-    const outgoingSoft=makeBlurSurface(outgoingSide.el,outgoingSide);
-    const incomingSoft=makeBlurSurface(incomingSide.el,incomingSide);
-    const leaving=delta>0?from[0]:from[2],leavingSoft=makeBlurSurface(leaving.el,leaving);
-    // Clones are only a compatibility fallback if a canvas context failed.
-    const movingMain=incomingSharp||prepared.media.cloneNode(true);
-    const movingOuter=outerSoft?outerSoft.canvas:outer.el.cloneNode(true);
-    const outgoingBlur=outgoingSoft?outgoingSoft.canvas:outgoingSide.el.cloneNode(true);
+    if(revision!==galleryRevision||activeProject!==p||closePending)return;
+    slide=nextSlide;
+    const to=installGeometry(p,slide);
+    flight={p,delta,to};
+    if(motion.matches||!gallery.animate){finishFlight();return;}
+    // Reuse all four visible planes without copying images or creating
+    // transient raster layers. The fifth plane is already warm offscreen.
+    const [a,b,c,d,e]=planes;
     const moves=delta>0?[
-      [from[0].el,from[0],offLeft(from[0]),null,null,leavingSoft],
-      [from[1].el,from[1],to[0],outgoingBlur,outgoingSharp,outgoingSoft],
-      [movingMain,from[2],to[1],from[2].el,incomingSharp,incomingSoft],
-      [movingOuter,offRight(to[2]),to[2],null,null,outerSoft]
+      [b,outside(b.slot,-1),-2],[c,to[0],-1],[d,to[1],0],[e,to[2],1]
     ]:[
-      [movingOuter,offLeft(to[0]),to[0],null,null,outerSoft],
-      [movingMain,from[0],to[1],from[0].el,incomingSharp,incomingSoft],
-      [from[1].el,from[1],to[2],outgoingBlur,outgoingSharp,outgoingSoft],
-      [from[2].el,from[2],offRight(from[2]),null,null,leavingSoft]
+      [a,to[0],-1],[b,to[1],0],[c,to[2],1],[d,outside(d.slot,1),2]
     ];
-    carouselLayer=document.createElement('div');
-    carouselLayer.className='carousel-motion';carouselLayer.setAttribute('aria-hidden','true');
-    gallery.classList.add('is-sliding');
-    lightbox.append(carouselLayer);
-    galleryAnimations=moves.flatMap(([el,a,b,blur,sharp,soft])=>animateCarouselCard(el,a,b,blur,sharp,soft));
-    // Let the browser prepare all four animation textures before starting.
-    // A shared timeline prevents the cards getting out of step.
-    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-    if(revision!==galleryRevision||activeProject!==p)return;
-    const stopMetrics=observeCarouselFrames();
-    const start=document.timeline.currentTime;
-    for(const animation of galleryAnimations){animation.play();if(start!==null)animation.startTime=start;}
+    const entering=delta>0?e:a;
+    entering.slot=outside(delta>0?to[2]:to[0],delta);
+    entering.node.style.transform=transformFor(entering,entering.slot);
+    carouselLayer.dataset.moving='true';
+    const started=performance.now(),stopMetrics=observeCarouselFrames();
+    // Let WAAPI select the shared document-timeline start on the next
+    // render opportunity. Do not seek, pause/play or backdate startTime
+    // (a stalled raster frame would otherwise jump ahead).
+    galleryAnimations=moves.flatMap(([card,dest,role])=>animatePlane(card,dest,role));
     await Promise.allSettled(galleryAnimations.map(a=>a.finished));
-    stopMetrics(p,nextSlide);
     if(revision!==galleryRevision||activeProject!==p)return;
-    const queued=queuedDirection;clearGalleryAnimation();
-    if(lastPointer)positionCursor(lastPointer);
-    if(queued)change(queued);else preloadNeighbors(p,slide);
+    stopMetrics(p,nextSlide);
+    if(new URLSearchParams(location.search).has('motion-debug'))console.debug('portfolio-carousel-latency '+JSON.stringify({project:p.id,slide:nextSlide+1,setupMs:+(started-pressed).toFixed(1),totalMs:+(performance.now()-pressed).toFixed(1)}));
+    finishFlight();
   }
-  window.addEventListener('resize',()=>{
-    resetMotionSurfaces();
+  function resizeCarousel(){
+    rasterLimits=null;
     if(initialPreview?.preview.isConnected)fitInitialPreview(initialPreview.preview,initialPreview.info);
-    // Complete rather than distort a running carousel if the viewport changes.
-    if(carouselLayer){const queued=queuedDirection;clearGalleryAnimation();if(queued)change(queued);else if(activeProject)preloadNeighbors(activeProject,slide);}
+    if(!planes.length||!activeProject)return;
+    // Resolve current motion at its intended destination on rotation or
+    // viewport change rather than animate stale screen coordinates.
+    if(flight){galleryRevision++;finishFlight(true);}
+    else{
+      if(transitioning){galleryRevision++;transitioning=false;queuedDirection=0;}
+      const slots=installGeometry(activeProject,slide);
+      for(const card of planes)sizePlane(card,activeProject);
+      restSlots(slots);
+    }
     if(lastPointer)positionCursor(lastPointer);
-  },{passive:true});
+  }
+  let resizeFrame=0;
+  window.addEventListener('resize',()=>{if(!resizeFrame)resizeFrame=requestAnimationFrame(()=>{resizeFrame=0;resizeCarousel();});},{passive:true});
   closeControl.addEventListener('click',()=>closeProject());
   prevControl.addEventListener('click',()=>change(-1));nextControl.addEventListener('click',()=>change(1));
   inlinePrevControl.addEventListener('click',()=>change(-1));inlineNextControl.addEventListener('click',()=>change(1));
@@ -1080,13 +988,13 @@
   window.addEventListener('hashchange',fromHash);
   const resumeMediaWork=()=>{
     updateVideos();
-    if(document.hidden)stopNeighborPreloads();
-    else if(activeProject&&!transitioning&&!closePending&&!initialPreview)preloadNeighbors(activeProject,slide);
+    if(!document.hidden&&activeProject&&!transitioning&&!closePending)warmNeighbors();
   };
   document.addEventListener('visibilitychange',resumeMediaWork);
   motion.addEventListener('change',resumeMediaWork);
   connection?.addEventListener?.('change',resumeMediaWork);
   render();fromHash();scrollFilters.reset();
 })();
+
 
 
