@@ -626,10 +626,10 @@
     Object.assign(card.node.style,{width:card.w+'px',height:card.h+'px'});
     if(card.sharp)card.sharp.style.borderRadius=card.radius+'px';
   }
-  function assignPlane(card,p,index){
+  function assignPlane(card,p,index,priority='low'){
     card.index=index;card.role=2;
     const info=p.media[index];sizePlane(card,p);
-    card.thumb=mediaElement(info,{thumb:true,priority:'auto'});
+    card.thumb=mediaElement(info,{thumb:true,priority});
     card.soft=mediaElement(info,{thumb:true,priority:'low'});card.soft.className='carousel-soft';
     card.sharp=card.thumb;configureSharp(card,card.thumb);
     card.node.replaceChildren(card.soft,card.thumb);
@@ -645,6 +645,7 @@
   }
   function setSlot(card,s,role,softGeometry=s){
     card.slot=s;card.role=role;
+    card.thumb.fetchPriority=Math.abs(role)<=1?'high':'low';
     card.node.style.transform=transformFor(card,s);card.node.style.opacity=String(s.opacity);
     card.node.setAttribute('aria-hidden',role===0?'false':'true');
     card.sharp.alt=role===0?activeProject.title+' — image '+(card.index+1):'';
@@ -699,11 +700,20 @@
   }
   function warmNeighbors(){
     if(!activeProject||!planes.length||transitioning||document.hidden||closePending)return;
-    const p=activeProject;trimFulls(p);applyFulls();
-    ensureFull(p,slide,'high');
-    if(!constrainedConnection()){
-      ensureFull(p,wrap(p,slide+1));ensureFull(p,wrap(p,slide-1));
-    }
+    const p=activeProject,index=slide,revision=galleryRevision;trimFulls(p);applyFulls();
+    const loadOriginals=()=>{
+      if(activeProject!==p||slide!==index||revision!==galleryRevision||transitioning||closePending||document.hidden)return;
+      ensureFull(p,index,'high');
+      if(!constrainedConnection()){
+        ensureFull(p,wrap(p,index+1));ensureFull(p,wrap(p,index-1));
+      }
+    };
+    // First supply the small, visible moving images. On opening a cold
+    // project the original should not compete with adjacent previews.
+    const visible=planes.slice(1,4).map(c=>c.thumb);
+    const pending=visible.filter(img=>!img.complete||!img.naturalWidth);
+    if(pending.length)Promise.allSettled(pending.map(img=>img.decode())).then(loadOriginals);
+    else loadOriginals();
   }
   function destroyCarousel(){
     galleryRevision++;transitioning=false;queuedDirection=0;flight=null;
@@ -722,7 +732,7 @@
     // The immediate three previews are requested first; outer planes warm
     // simultaneously at low network cost, not after the full-res decodes.
     planes=Array.from({length:5},createPlane);
-    for(const n of [2,3,1,4,0])assignPlane(planes[n],p,wrap(p,n-2));
+    for(const n of [2,3,1,4,0])assignPlane(planes[n],p,wrap(p,n-2),Math.abs(n-2)<=1?'high':'low');
     restSlots(slots);warmNeighbors();
   }
   function animatePlane(card,dest,role){
