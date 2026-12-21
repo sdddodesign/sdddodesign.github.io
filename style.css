@@ -417,10 +417,14 @@ figcaption{font-size:clamp(14px,1.2vw,20px);line-height:1.4;margin-top:14px;disp
   .contact-links a:nth-child(4){grid-column:2;justify-self:end;margin-inline-end:calc(var(--footer-corner) + var(--footer-edge))}
 }
 
-/* Shared card-to-project motion. Existing layout and gallery controls stay intact. */
+/* Shared card-to-project motion: only transform/opacity change per frame. */
 .work.is-project-moving{opacity:0}
+.lightbox.is-project-transition{background:transparent}
 .lightbox.is-project-transition .featured-media{visibility:hidden}
+.lightbox.is-project-preparing-close .featured-media{visibility:visible}
+.project-motion-backdrop{position:absolute;inset:0;z-index:0;pointer-events:none;will-change:opacity}
 .project-motion{position:fixed;inset:0;z-index:2;pointer-events:none;overflow:hidden}
-.project-motion-plane{position:absolute;top:0;left:0;transform-origin:center;will-change:transform;background:transparent}
+.project-motion-plane{position:absolute;top:0;left:0;transform-origin:0 0;will-change:transform}
+.project-motion-tilt{position:absolute;inset:0;border-radius:inherit;transform-origin:center}
 .project-motion-clip{position:absolute;inset:0;border-radius:inherit;overflow:hidden}
-.project-motion-clip canvas{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover;transform-origin:center;pointer-events:none}
+.project-motion-clip img,.project-motion-clip canvas{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:fill;transform-origin:center;pointer-events:none}
