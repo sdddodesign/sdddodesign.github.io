@@ -699,46 +699,15 @@
     for(const c of [planes[0],planes[1],planes[3],planes[4]])installThumb(c);
     mountFull(planes[2],fullImages.get(planes[2].index));
   }
-  function ensureFull(p,index,priority='low',decodeNow=true){
+  function ensureFull(p,index,priority='low'){
     let entry=fullImages.get(index);
-    if(entry){if(priority==='high')entry.img.fetchPriority='high';}
-    else{
-      const img=mediaElement(p.media[index],{priority});
-      entry={img,ready:false,decoding:false,watchSize:false};fullImages.set(index,entry);
-    }
-    // A detached original still warms the network cache. Do not explicitly
-    // decode an oversized speculative neighbor until it becomes the center.
-    // The displayed image always uses the same original source and dimensions.
-    if(entry.ready||entry.decoding)return;
-    if(!decodeNow){
-      // Catalog dimensions describe the source artwork. The actual WebP may
-      // be smaller. Re-evaluate once its intrinsic dimensions are available.
-      if(!entry.watchSize){
-        entry.watchSize=true;
-        const revisit=()=>{if(activeProject===p&&fullImages.get(index)===entry)warmNeighbors();};
-        if(entry.img.complete){if(entry.img.naturalWidth)queueMicrotask(revisit);}
-        else entry.img.addEventListener('load',revisit,{once:true});
-      }
-      return;
-    }
-    entry.decoding=true;
-    entry.img.decode().then(()=>{
+    if(entry){if(priority==='high')entry.img.fetchPriority='high';return;}
+    const img=mediaElement(p.media[index],{priority});
+    entry={img,ready:false};fullImages.set(index,entry);
+    img.decode().then(()=>{
       if(activeProject!==p||fullImages.get(index)!==entry)return;
-      entry.ready=true;entry.decoding=false;applyFulls();
-      if(index===slide)warmNeighbors();
+      entry.ready=true;applyFulls();
     }).catch(()=>{if(fullImages.get(index)===entry)fullImages.delete(index);});
-  }
-  function decodedFootprint(p,index){
-    const info=p.media[index],img=fullImages.get(index)?.img;
-    const w=img?.naturalWidth||info.width,h=img?.naturalHeight||info.height;
-    return w*h*4;
-  }
-  function speculativeDecodeBudget(){
-    // An estimate of decoded RGBA bytes, not a browser memory measurement.
-    // Keep the original center unrestricted; only budget adjacent predecodes.
-    const lowMemory=Number.isFinite(navigator.deviceMemory)&&navigator.deviceMemory<=4;
-    const adaptive=lowMemory||touchNavigation.matches||innerWidth<=1050;
-    return (adaptive?96:256)*1024*1024;
   }
   function trimFulls(p){
     const allowed=new Set([slide,wrap(p,slide-1),wrap(p,slide+1)]);
@@ -756,21 +725,7 @@
       if(activeProject!==p||slide!==index||revision!==galleryRevision||transitioning||closePending||document.hidden)return;
       ensureFull(p,index,'high');
       if(!constrainedConnection()){
-        const neighbors=[...new Set([wrap(p,index+1),wrap(p,index-1)])].filter(i=>i!==index);
-        let remaining=speculativeDecodeBudget()-decodedFootprint(p,index);
-        // Previously decoded/in-flight neighbors already count against the
-        // estimate. Keep their existing cache entries and reuse their pixels.
-        for(const i of neighbors){
-          const entry=fullImages.get(i);
-          if(entry?.ready||entry?.decoding)remaining-=decodedFootprint(p,i);
-        }
-        for(const i of neighbors){
-          const entry=fullImages.get(i),cost=decodedFootprint(p,i);
-          const alreadyDecoding=entry?.ready||entry?.decoding;
-          const decodeNow=alreadyDecoding||cost<=remaining;
-          ensureFull(p,i,'low',decodeNow);
-          if(decodeNow&&!alreadyDecoding)remaining-=cost;
-        }
+        ensureFull(p,wrap(p,index+1));ensureFull(p,wrap(p,index-1));
       }
     };
     // First supply the small, visible moving images. On opening a cold
