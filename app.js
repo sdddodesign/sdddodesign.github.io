@@ -501,6 +501,112 @@
     }
     return mediaElement(m,{thumb});
   }
+  // Motion surfaces are screen-sized rasters. The original image remains
+  // the gallery's stationary image; no original assets are changed.
+  // A cache holds at most the current and two adjacent sharp surfaces.
+  const sharpSurfaces=new Map();
+  let rasterLimits=null;
+  function releaseSharp(key){
+    const promise=sharpSurfaces.get(key);sharpSurfaces.delete(key);
+    promise?.then(surface=>{if(surface&&!surface.isConnected){surface.width=0;surface.height=0;}});
+  }
+  function resetMotionSurfaces(){for(const key of sharpSurfaces.keys())releaseSharp(key);rasterLimits=null;}
+  function imageLimits(){
+    if(rasterLimits)return rasterLimits;
+    const media=featured.firstElementChild;
+    if(!media)return {w:innerWidth,h:innerHeight,dpr:Math.min(devicePixelRatio||1,2)};
+    const css=getComputedStyle(media),probe=document.createElement('div');
+    Object.assign(probe.style,{position:'absolute',visibility:'hidden',pointerEvents:'none',
+      width:css.maxWidth,height:css.maxHeight,maxWidth:'none',maxHeight:'none'});
+    lightbox.append(probe);const bounds=probe.getBoundingClientRect();probe.remove();
+    rasterLimits={w:bounds.width||innerWidth,h:bounds.height||innerHeight,dpr:Math.min(devicePixelRatio||1,2)};
+    return rasterLimits;
+  }
+  function imageKey(img){return img.currentSrc||img.src;}
+  function rasterSize(img){
+    const {w,h,dpr}=imageLimits(),nw=img.naturalWidth,nh=img.naturalHeight;
+    // Do not upscale beyond the actual resource; the longest side of a
+    // transition surface is bounded even on very high-density displays.
+    const scale=Math.min(1,w*dpr/nw,h*dpr/nh,2200/Math.max(nw,nh));
+    return {w:Math.max(1,Math.round(nw*scale)),h:Math.max(1,Math.round(nh*scale))};
+  }
+  async function createSharpSurface(img){
+    if(!img?.naturalWidth||!img.naturalHeight)return null;
+    const {w,h}=rasterSize(img),canvas=document.createElement('canvas');
+    canvas.width=w;canvas.height=h;
+    // Resize asynchronously where the browser supports it, then transfer
+    // the already-sized bitmap. Safari/older browsers use a one-time draw.
+    if(typeof createImageBitmap==='function'){
+      let bitmap=null;
+      try{
+        bitmap=await createImageBitmap(img,{resizeWidth:w,resizeHeight:h,resizeQuality:'high'});
+        if(bitmap.width===w&&bitmap.height===h){
+          const ctx=canvas.getContext('bitmaprenderer');
+          if(ctx){ctx.transferFromImageBitmap(bitmap);return canvas;}
+        }
+        const ctx=canvas.getContext('2d');if(!ctx){bitmap.close();return null;}
+        ctx.drawImage(bitmap,0,0,w,h);bitmap.close();return canvas;
+      }catch{bitmap?.close?.();}
+    }
+    const ctx=canvas.getContext('2d');if(!ctx)return null;
+    try{ctx.drawImage(img,0,0,w,h);return canvas;}catch{return null;}
+  }
+  function sharpSurface(img){
+    if(!img?.naturalWidth||!img.naturalHeight)return Promise.resolve(null);
+    const key=imageKey(img);
+    let promise=sharpSurfaces.get(key);
+    if(!promise){
+      promise=createSharpSurface(img).catch(()=>null);
+      sharpSurfaces.set(key,promise);
+      promise.then(surface=>{if(!surface&&sharpSurfaces.get(key)===promise)sharpSurfaces.delete(key);});
+    }
+    return promise;
+  }
+  function trimMotionSurfaces(p,index){
+    const allowed=new Set();
+    for(const delta of [-1,0,1]){
+      const m=p.media[(index+delta+p.media.length)%p.media.length];
+      allowed.add(new URL(m.src,document.baseURI).href);allowed.add(new URL(m.thumb,document.baseURI).href);
+    }
+    for(const key of sharpSurfaces.keys())if(!allowed.has(key))releaseSharp(key);
+  }
+  function roundedPath(ctx,x,y,w,h,r){
+    r=Math.min(r,w/2,h/2);ctx.beginPath();
+    ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);
+    ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();
+  }
+  // Render only at the side slot's resolution and bake its constant blur
+  // into pixels. Padding preserves the original soft edges; the filtered
+  // image is never re-rasterized by CSS while the card scales or moves.
+  function makeBlurSurface(img,slot){
+    const dpr=Math.min(devicePixelRatio||1,1.75,960/Math.max(slot.w,slot.h));
+    const w=Math.max(1,Math.round(slot.w*dpr)),h=Math.max(1,Math.round(slot.h*dpr));
+    const radius=slot.radius*dpr,blur=slot.blur*dpr;
+    const pad=Math.max(2,Math.ceil(blur*3));
+    const source=document.createElement('canvas');source.width=w;source.height=h;
+    const ctx=source.getContext('2d');
+    if(!ctx)return null;
+    roundedPath(ctx,0,0,w,h,radius);ctx.clip();
+    try{ctx.drawImage(img,0,0,w,h);}catch{return null;}
+    const canvas=document.createElement('canvas');canvas.width=w+2*pad;canvas.height=h+2*pad;
+    const out=canvas.getContext('2d');
+    if(!out)return null;
+    let baked=false;
+    if('filter' in out){
+      out.filter=`blur(${blur}px)`;baked=out.filter!=='none';
+    }
+    if(baked){
+      out.drawImage(source,pad,pad);source.width=0;source.height=0;
+      // Express the raster's padding relative to the unblurred artwork.
+      // This is independent of any subsequent compositor scale.
+      return {canvas,padX:pad/w,padY:pad/h,cssBlur:0};
+    }
+    // Some Safari versions do not implement CanvasRenderingContext2D.filter.
+    // Retain one static, small CSS-filtered texture instead, never a
+    // per-frame animated blur or a full-size original.
+    canvas.width=0;canvas.height=0;
+    return {canvas:source,padX:0,padY:0,cssBlur:slot.blur};
+  }
   function prepareSlide(p,index){
     const total=p.media.length;
     const media=galleryMedia(p.media[index]);
@@ -518,6 +624,9 @@
   function preloadNeighbors(p,index){
     stopNeighborPreloads();
     if(p.media.length<2)return;
+    if(motion.matches){resetMotionSurfaces();return;}
+    trimMotionSurfaces(p,index);
+    const current=featured.firstElementChild;
     const revision=preloadRevision,queue=[],seen=new Set();
     // The two adjacent originals are the only large resources to prefetch.
     // Small outer previews follow, one request/decode at a time, on idle.
@@ -529,17 +638,25 @@
       if(!neighborPreloads.has(key))queue.push({m,thumb,key});
     }
     for(const key of neighborPreloads.keys())if(!seen.has(key))neighborPreloads.delete(key);
-    const valid=()=>preloadRevision===revision&&activeProject===p&&slide===index&&!transitioning&&!closePending;
+    const mainKey=current?.tagName==='IMG'?imageKey(current):'';
+    if(mainKey&&!sharpSurfaces.has(mainKey))queue.unshift({current});
+    const valid=()=>preloadRevision===revision&&activeProject===p&&slide===index&&!transitioning&&!closePending&&!document.hidden&&!motion.matches;
     const schedule=()=>{
       if(!valid()||!queue.length)return;
       preloadTask=window.requestIdleCallback?requestIdleCallback(run,{timeout:600}):setTimeout(run,100);
     };
     async function run(){
       preloadTask=0;if(!valid())return;
-      const {m,thumb,key}=queue.shift();
-      const im=mediaElement(m,{thumb});im.fetchPriority='low';
-      neighborPreloads.set(key,im);
-      try{await im.decode();}catch{if(neighborPreloads.get(key)===im)neighborPreloads.delete(key);}
+      const task=queue.shift();
+      if(task.current){
+        try{await task.current.decode();if(valid())await sharpSurface(task.current);}catch{}
+      }else{
+        const {m,thumb,key}=task;
+        const im=mediaElement(m,{thumb});im.fetchPriority='low';
+        neighborPreloads.set(key,im);
+        try{await im.decode();if(!thumb&&valid())await sharpSurface(im);}
+        catch{if(neighborPreloads.get(key)===im)neighborPreloads.delete(key);}
+      }
       schedule();
     }
     schedule();
@@ -549,12 +666,8 @@
   // is smaller than the original, but its on-screen rectangle is identical.
   let initialPreview=null;
   function fitInitialPreview(preview,info){
-    const css=getComputedStyle(preview),probe=document.createElement('div');
-    Object.assign(probe.style,{position:'absolute',visibility:'hidden',pointerEvents:'none',
-      width:css.maxWidth,height:css.maxHeight,maxWidth:'none',maxHeight:'none'});
-    lightbox.append(probe);
-    const bounds=probe.getBoundingClientRect();probe.remove();
-    const scale=Math.min(1,(bounds.width||info.width)/info.width,(bounds.height||info.height)/info.height);
+    const bounds=imageLimits();
+    const scale=Math.min(1,bounds.w/info.width,bounds.h/info.height);
     preview.style.width=info.width*scale+'px';preview.style.height=info.height*scale+'px';
   }
   function renderInitialGallery(p){
@@ -604,11 +717,15 @@
     galleryRevision++;transitioning=false;queuedDirection=0;
     for(const animation of galleryAnimations)animation.cancel();
     galleryAnimations=[];
-    carouselLayer?.remove();carouselLayer=null;gallery.classList.remove('is-sliding');
+    if(carouselLayer){
+      const transient=carouselLayer.querySelectorAll('canvas[data-motion-transient]');
+      carouselLayer.remove();for(const canvas of transient){canvas.width=0;canvas.height=0;}
+    }
+    carouselLayer=null;gallery.classList.remove('is-sliding');
   }
   function openProject(id,button,writeHistory,openedByPointer=false){
     const p=byId.get(id);if(!p)return;
-    stopNeighborPreloads();neighborPreloads.clear();initialPreview=null;
+    stopNeighborPreloads();neighborPreloads.clear();resetMotionSurfaces();initialPreview=null;
     clearGalleryAnimation();window.getSelection()?.removeAllRanges();
     const fresh=!activeProject;
     if(fresh){
@@ -624,7 +741,7 @@
     activeProject=p;slide=0;lastPointer=null;closePending=false;downAction=null;
     scrollFilters.reset();
     if(writeHistory)history.pushState({portfolioProject:id},'', '#'+id);
-    renderInitialGallery(p);lightbox.focus({preventScroll:true});
+    renderInitialGallery(p);if(p.media.length>1)imageLimits();lightbox.focus({preventScroll:true});
   }
   function closeProject(writeHistory=true){
     if(!activeProject||(writeHistory&&closePending))return;
@@ -633,7 +750,7 @@
     closePending=false;downAction=null;lastPointer=null;
     if(writeHistory&&location.hash)history.replaceState(null,'',location.pathname+location.search);
     const video=featured.querySelector('video');if(video)video.pause();
-    activeProject=null;neighborPreloads.clear();lightbox.hidden=true;lightbox.classList.remove('has-pointer');
+    activeProject=null;neighborPreloads.clear();resetMotionSurfaces();lightbox.hidden=true;lightbox.classList.remove('has-pointer');
     featured.replaceChildren();prevPreview.replaceChildren();nextPreview.replaceChildren();
     portfolio.inert=false;
     document.body.style.overflow='';document.body.style.paddingRight='';
@@ -664,17 +781,34 @@
         radius:parseFloat(css.borderTopLeftRadius)||0};
     });
   }
-  // Move each slot using only compositor transforms and opacity. The two
-  // images entering/leaving the center crossfade between a fixed blurred
-  // texture and a sharp texture, instead of recalculating a blur every frame.
-  function animateCarouselCard(el,from,to,blurImage=null){
+  // All four moving planes retain the approved motion path, easing, timing
+  // and side-opacity progression. Only cheap transform/opacity keyframes
+  // run once the raster textures are prepared.
+  function animateCarouselCard(el,from,to,blurImage=null,sharp=null,soft=null){
     const base=from.w>=to.w?from:to,w=base.w,h=base.h;
     const plane=document.createElement('div');plane.className='carousel-plane';
     Object.assign(plane.style,{width:w+'px',height:h+'px'});
     carouselLayer.append(plane);
-    const mount=(image,filter)=>{
-      Object.assign(image.style,{width:'100%',height:'100%',borderRadius:base.radius+'px',filter,transform:'none'});
+    const mountSharp=image=>{
+      Object.assign(image.style,{left:'0',top:'0',width:'100%',height:'100%',
+        borderRadius:base.radius+'px',filter:'none',transform:'none'});
       plane.append(image);
+    };
+    const side=from.blur?from:to;
+    const mountSoft=()=>{
+      if(soft){
+        const {canvas,padX,padY,cssBlur}=soft;
+        canvas.dataset.motionTransient='true';
+        Object.assign(canvas.style,{left:-padX*w+'px',top:-padY*h+'px',
+          width:w*(1+2*padX)+'px',height:h*(1+2*padY)+'px',
+          borderRadius:'0',filter:cssBlur?`blur(${cssBlur/Math.max(side.w/w,.01)}px)`:'none',transform:'none'});
+        plane.append(canvas);return canvas;
+      }
+      // Graceful fallback for unavailable canvas contexts.
+      const image=blurImage||el;
+      Object.assign(image.style,{width:'100%',height:'100%',borderRadius:base.radius+'px',
+        filter:side.blur?`blur(${side.blur/Math.max(side.w/w,.01)}px)`:'none',transform:'none'});
+      plane.append(image);return image;
     };
     const stage=(node,frames)=>{
       const animation=node.animate(frames,{duration:GALLERY_DURATION,easing:GALLERY_EASING,fill:'both'});
@@ -683,23 +817,36 @@
     const key=slot=>({transform:`translate3d(${slot.x}px,${slot.y}px,0) scale(${slot.w/w},${slot.h/h})`,opacity:slot.opacity});
     const animations=[stage(plane,[key(from),key(to)])];
     if(blurImage){
-      const side=from.blur?from:to;
-      // The static blur, when scaled into its side slot, equals the
-      // original CSS blur radius. At the center the sharp layer is opaque.
-      mount(blurImage,`blur(${side.blur/Math.max(side.w/w,.01)}px)`);
-      mount(el,'none');
+      const blurred=mountSoft(),crisp=sharp||el;mountSharp(crisp);
+      blurred.classList.add('carousel-fading');crisp.classList.add('carousel-fading');
       if(from.blur){
-        animations.push(stage(blurImage,[{opacity:1},{opacity:1,offset:.35},{opacity:0}]));
-        animations.push(stage(el,[{opacity:0},{opacity:1,offset:.65},{opacity:1}]));
+        animations.push(stage(blurred,[{opacity:1},{opacity:1,offset:.35},{opacity:0}]));
+        animations.push(stage(crisp,[{opacity:0},{opacity:1,offset:.65},{opacity:1}]));
       }else{
-        animations.push(stage(blurImage,[{opacity:0},{opacity:1,offset:.65},{opacity:1}]));
-        animations.push(stage(el,[{opacity:1},{opacity:1,offset:.35},{opacity:0}]));
+        animations.push(stage(blurred,[{opacity:0},{opacity:1,offset:.65},{opacity:1}]));
+        animations.push(stage(crisp,[{opacity:1},{opacity:1,offset:.35},{opacity:0}]));
       }
-    }else{
-      const side=from.blur?from:to;
-      mount(el,side.blur?`blur(${side.blur/Math.max(side.w/w,.01)}px)`:'none');
-    }
+    }else mountSoft();
     return animations;
+  }
+  // Optional diagnostics are only enabled for a deliberately opened test
+  // URL, never during ordinary visits and with no visible UI or telemetry.
+  function observeCarouselFrames(){
+    if(!new URLSearchParams(location.search).has('motion-debug'))return ()=>{};
+    const intervals=[];let previous=0,frame=0,stopped=false;
+    const tick=t=>{
+      if(stopped)return;
+      if(previous)intervals.push(t-previous);previous=t;frame=requestAnimationFrame(tick);
+    };
+    frame=requestAnimationFrame(tick);
+    return (p,index)=>{
+      stopped=true;cancelAnimationFrame(frame);
+      const sorted=[...intervals].sort((a,b)=>a-b),n=sorted.length;
+      const avg=n?sorted.reduce((a,b)=>a+b,0)/n:0;
+      console.debug('portfolio-carousel-metrics '+JSON.stringify({project:p.id,slide:index+1,frames:n,
+        avgMs:+avg.toFixed(1),p95Ms:n?+sorted[Math.floor((n-1)*.95)].toFixed(1):null,
+        maxMs:n?+sorted[n-1].toFixed(1):null,over33ms:sorted.filter(x=>x>33.4).length}));
+    };
   }
   async function change(delta){
     if(!activeProject||closePending||activeProject.media.length<2)return;
@@ -709,17 +856,24 @@
     if(motion.matches||!gallery.animate){initialPreview=null;slide=nextSlide;renderGallery();return;}
     transitioning=true;
     const revision=++galleryRevision,prepared=prepareSlide(p,nextSlide);
-    // Two incoming motion elements are decoded separately; the real gallery
-    // is ready before movement begins and remains ready at its final position.
-    const movingMain=prepared.media.cloneNode(true);
-    const movingOuter=(delta>0?prepared.next:prepared.previous).cloneNode(true);
-    const outgoingBlur=(delta>0?prepared.previous:prepared.next).cloneNode(true);
-    const incoming=[prepared.media,prepared.previous,prepared.next,movingMain,movingOuter,outgoingBlur];
+    const incoming=[prepared.media,prepared.previous,prepared.next];
     // Never measure a half-loaded side rectangle. The old gallery stays in
     // place until the actual destination and moving textures are decoded.
     const current=[prevPreview.firstElementChild,featured.firstElementChild,nextPreview.firstElementChild];
     await Promise.all([...incoming,...current.filter(el=>el&&!el.complete)].filter(el=>el?.tagName==='IMG').map(el=>el.decode().catch(()=>{})));
     if(revision!==galleryRevision||activeProject!==p)return;
+    if(motion.matches){initialPreview=null;slide=nextSlide;transitioning=false;queuedDirection=0;renderGallery(prepared);return;}
+    // The existing gallery stays on screen while both sharp textures are
+    // resized; no original image is decoded, copied or uploaded mid-flight.
+    let currentMain=featured.firstElementChild;
+    let [outgoingSharp,incomingSharp]=await Promise.all([sharpSurface(currentMain),sharpSurface(prepared.media)]);
+    if(revision!==galleryRevision||activeProject!==p)return;
+    // An initial thumbnail may have been replaced while preparation ran.
+    if(currentMain!==featured.firstElementChild){
+      currentMain=featured.firstElementChild;
+      outgoingSharp=await sharpSurface(currentMain);
+      if(revision!==galleryRevision||activeProject!==p)return;
+    }
     if(motion.matches){initialPreview=null;slide=nextSlide;transitioning=false;queuedDirection=0;renderGallery(prepared);return;}
     const from=gallerySlots();
     initialPreview=null;slide=nextSlide;
@@ -731,35 +885,49 @@
     }
     const offLeft=slot=>({...slot,x:-slot.w-24});
     const offRight=slot=>({...slot,x:innerWidth+24});
+    // Build all soft textures before committing the first moving frame.
+    // Originals in the new gallery are left intact for a seamless handoff.
+    const outer=delta>0?to[2]:to[0],outgoingSide=delta>0?to[0]:to[2],incomingSide=delta>0?from[2]:from[0];
+    const outerSoft=makeBlurSurface(outer.el,outer);
+    const outgoingSoft=makeBlurSurface(outgoingSide.el,outgoingSide);
+    const incomingSoft=makeBlurSurface(incomingSide.el,incomingSide);
+    const leaving=delta>0?from[0]:from[2],leavingSoft=makeBlurSurface(leaving.el,leaving);
+    // Clones are only a compatibility fallback if a canvas context failed.
+    const movingMain=incomingSharp||prepared.media.cloneNode(true);
+    const movingOuter=outerSoft?outerSoft.canvas:outer.el.cloneNode(true);
+    const outgoingBlur=outgoingSoft?outgoingSoft.canvas:outgoingSide.el.cloneNode(true);
     const moves=delta>0?[
-      [from[0].el,from[0],offLeft(from[0])],
-      [from[1].el,from[1],to[0],outgoingBlur],
-      [movingMain,from[2],to[1],from[2].el],
-      [movingOuter,offRight(to[2]),to[2]]
+      [from[0].el,from[0],offLeft(from[0]),null,null,leavingSoft],
+      [from[1].el,from[1],to[0],outgoingBlur,outgoingSharp,outgoingSoft],
+      [movingMain,from[2],to[1],from[2].el,incomingSharp,incomingSoft],
+      [movingOuter,offRight(to[2]),to[2],null,null,outerSoft]
     ]:[
-      [movingOuter,offLeft(to[0]),to[0]],
-      [movingMain,from[0],to[1],from[0].el],
-      [from[1].el,from[1],to[2],outgoingBlur],
-      [from[2].el,from[2],offRight(from[2])]
+      [movingOuter,offLeft(to[0]),to[0],null,null,outerSoft],
+      [movingMain,from[0],to[1],from[0].el,incomingSharp,incomingSoft],
+      [from[1].el,from[1],to[2],outgoingBlur,outgoingSharp,outgoingSoft],
+      [from[2].el,from[2],offRight(from[2]),null,null,leavingSoft]
     ];
     carouselLayer=document.createElement('div');
     carouselLayer.className='carousel-motion';carouselLayer.setAttribute('aria-hidden','true');
     gallery.classList.add('is-sliding');
     lightbox.append(carouselLayer);
-    galleryAnimations=moves.flatMap(([el,a,b,blur])=>animateCarouselCard(el,a,b,blur));
+    galleryAnimations=moves.flatMap(([el,a,b,blur,sharp,soft])=>animateCarouselCard(el,a,b,blur,sharp,soft));
     // Let the browser prepare all four animation textures before starting.
     // A shared timeline prevents the cards getting out of step.
     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
     if(revision!==galleryRevision||activeProject!==p)return;
+    const stopMetrics=observeCarouselFrames();
     const start=document.timeline.currentTime;
     for(const animation of galleryAnimations){animation.play();if(start!==null)animation.startTime=start;}
     await Promise.allSettled(galleryAnimations.map(a=>a.finished));
+    stopMetrics(p,nextSlide);
     if(revision!==galleryRevision||activeProject!==p)return;
     const queued=queuedDirection;clearGalleryAnimation();
     if(lastPointer)positionCursor(lastPointer);
     if(queued)change(queued);else preloadNeighbors(p,slide);
   }
   window.addEventListener('resize',()=>{
+    resetMotionSurfaces();
     if(initialPreview?.preview.isConnected)fitInitialPreview(initialPreview.preview,initialPreview.info);
     // Complete rather than distort a running carousel if the viewport changes.
     if(carouselLayer){const queued=queuedDirection;clearGalleryAnimation();if(queued)change(queued);else if(activeProject)preloadNeighbors(activeProject,slide);}
@@ -870,4 +1038,5 @@
   motion.addEventListener('change',updateVideos);
   render();fromHash();scrollFilters.reset();
 })();
+
 
