@@ -27,6 +27,8 @@
   const finePointer=matchMedia('(hover:hover) and (pointer:fine)');
   const tiltPointer=matchMedia('(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference)');
   const motionDebug=new URLSearchParams(location.search).has('motion-debug');
+  // Opt-in comparison only. The ordinary URL retains the approved carousel.
+  const isolatedOriginalTest=new URLSearchParams(location.search).get('motion-test')==='isolated-original';
   let filter='all', activeProject=null, slide=0, opener=null, touched=null, scrollY=0, lastPointer=null, closePending=false, downAction=null;
   let pointerOpenedProject=false;
   let gridVideos=new Set(), visibleVideos=new Set(), currentCards=[], visibleProjects=[];
@@ -549,6 +551,7 @@
   // gallery remains the layout/hit-test geometry, not a second painted copy.
   // No canvas, bitmap copy, full-size decode or forced animation seek on click.
   let planes=[],fullImages=new Map(),flight=null,rasterLimits=null,initialPreview=null;
+  let staticOriginal=null;
   const wrap=(p,i)=>(i%p.media.length+p.media.length)%p.media.length;
   function imageLimits(){
     if(rasterLimits)return rasterLimits;
@@ -680,6 +683,20 @@
     setSlot(planes[1],left,-1,left);setSlot(planes[2],center,0,right);
     setSlot(planes[3],right,1,right);setSlot(planes[4],outside(right,1),2,right);
   }
+  function hideStaticOriginal(){if(staticOriginal)staticOriginal.style.visibility='hidden';}
+  function mountStaticOriginal(card,entry){
+    if(!staticOriginal)return;
+    if(!entry?.ready){hideStaticOriginal();staticOriginal.replaceChildren();return;}
+    const img=entry.img;
+    if(staticOriginal.firstElementChild!==img){
+      img.alt='';img.draggable=false;
+      Object.assign(img.style,{display:'block',width:'100%',height:'100%',objectFit:'contain',pointerEvents:'none'});
+      staticOriginal.replaceChildren(img);
+    }
+    img.style.borderRadius=card.radius+'px';
+    Object.assign(staticOriginal.style,{width:card.w+'px',height:card.h+'px',
+      transform:transformFor(card,card.slot),visibility:'visible'});
+  }
   function mountFull(card,entry){
     if(!entry?.ready||card.sharp===entry.img)return;
     const other=planes.find(c=>c!==card&&c.sharp===entry.img);
@@ -694,6 +711,9 @@
   }
   function applyFulls(){
     if(transitioning||!activeProject||!planes.length)return;
+    // In the comparison build every motion plane always contains its preview.
+    // The original is visible in an identical but stationary center plane.
+    if(staticOriginal){mountStaticOriginal(planes[2],fullImages.get(planes[2].index));return;}
     // Only the settled center receives a full-size texture. The incoming
     // plane already holds a decoded thumbnail, not a new GPU upload.
     for(const c of [planes[0],planes[1],planes[3],planes[4]])installThumb(c);
@@ -740,7 +760,7 @@
     for(const a of galleryAnimations)a.cancel();galleryAnimations=[];
     if(carouselLayer)carouselLayer.remove();
     for(const c of planes)for(const img of [c.thumb,c.soft])if(img&&!img.complete&&!img.isConnected)img.removeAttribute('src');
-    carouselLayer=null;planes=[];
+    carouselLayer=null;staticOriginal=null;planes=[];
     for(const {img} of fullImages.values())if(!img.complete&&!img.isConnected)img.removeAttribute('src');
     fullImages.clear();rasterLimits=null;
     gallery.classList.remove('persistent-gallery');
@@ -753,6 +773,13 @@
     // simultaneously at low network cost, not after the full-res decodes.
     planes=Array.from({length:5},createPlane);
     for(const n of [2,3,1,4,0])assignPlane(planes[n],p,wrap(p,n-2),Math.abs(n-2)<=1?'high':'low');
+    if(isolatedOriginalTest){
+      staticOriginal=document.createElement('div');staticOriginal.className='carousel-static-original';
+      staticOriginal.setAttribute('aria-hidden','true');
+      Object.assign(staticOriginal.style,{position:'absolute',left:'0',top:'0',zIndex:'6',
+        transformOrigin:'0 0',pointerEvents:'none',visibility:'hidden'});
+      carouselLayer.append(staticOriginal);
+    }
     restSlots(slots);warmNeighbors();
   }
   function animatePlane(card,dest,role){
@@ -872,6 +899,9 @@
       }
     }
     if(revision!==galleryRevision||activeProject!==p||closePending)return;
+    // If a full original is mounted, do not scale or blend that texture.
+    // Hide it in the same task in which preview-only motion begins.
+    hideStaticOriginal();
     slide=nextSlide;
     const to=installGeometry(p,slide);
     flight={p,delta,to};
@@ -911,6 +941,7 @@
       const slots=installGeometry(activeProject,slide);
       for(const card of planes)sizePlane(card,activeProject);
       restSlots(slots);
+      if(staticOriginal)applyFulls();
     }
     if(lastPointer)positionCursor(lastPointer);
   }
