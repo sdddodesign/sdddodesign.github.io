@@ -253,8 +253,10 @@
     for(const e of entries){if(e.isIntersecting&&e.intersectionRatio>.06)visibleVideos.add(e.target);else visibleVideos.delete(e.target);}
     updateVideos();
   },{threshold:[0,.06]});
+  const videoPosters=new Map();
   function mediaElement(m,{thumb=false,lazy=false}={}){
     if(m.kind==='video'&&!thumb){
+      if(!videoPosters.has(m.thumb)){const poster=new Image();poster.src=m.thumb;videoPosters.set(m.thumb,poster);}
       const v=document.createElement('video');
       v.src=m.src;v.poster=m.thumb;v.preload='none';v.muted=true;v.defaultMuted=true;v.loop=true;
       v.playsInline=true;v.setAttribute('playsinline','');v.setAttribute('disablepictureinpicture','');
@@ -542,10 +544,114 @@
     galleryAnimations=[];
     carouselLayer?.remove();carouselLayer=null;gallery.classList.remove('is-sliding');
   }
+  // Shared-element transition between the gallery card and the lightbox.
+  // Keep it separate from the carousel so neither animation changes layout.
+  let projectMotion=null;
+  const PROJECT_DURATION=500;
+  const PROJECT_EASING='cubic-bezier(.25,.65,.2,1)';
+  const usableRect=r=>r&&r.width>0&&r.height>0&&r.right>0&&r.left<innerWidth&&r.bottom>0&&r.top<innerHeight;
+  function snapshotMedia(el,withTransform=false){
+    if(!el)return null;
+    if(el.tagName==='VIDEO'&&el.readyState<2){
+      const poster=[...videoPosters.values()].find(image=>image.src===el.poster);
+      return poster?snapshotMedia(poster):null;
+    }
+    const w=el.naturalWidth||el.videoWidth||(el.tagName==='CANVAS'?el.width:0);
+    const h=el.naturalHeight||el.videoHeight||(el.tagName==='CANVAS'?el.height:0);
+    if(!w||!h||(el.tagName==='VIDEO'&&el.readyState<2))return null;
+    const canvas=document.createElement('canvas'),scale=Math.min(1,1800/Math.max(w,h));
+    canvas.width=Math.max(1,Math.round(w*scale));canvas.height=Math.max(1,Math.round(h*scale));
+    try{canvas.getContext('2d').drawImage(el,0,0,canvas.width,canvas.height);}catch{return null;}
+    const css=getComputedStyle(el);
+    canvas.style.filter=css.filter;
+    if(withTransform)canvas.style.transform=css.transform;
+    return canvas;
+  }
+  function cardState(btn,leaving=false){
+    if(!btn?.isConnected)return null;
+    const rect=btn.getBoundingClientRect();
+    if(!usableRect(rect))return null;
+    const surface=btn.querySelector('.cover-tilt-surface');
+    const media=btn.classList.contains('is-mixing-cover')?btn.querySelector('.cover-mix'):btn.querySelector('img,video');
+    const image=snapshotMedia(media,leaving);
+    return {rect,image,tilt:leaving&&surface?getComputedStyle(surface).transform:'none',
+      radius:getComputedStyle(btn).borderTopLeftRadius};
+  }
+  function galleryState(){
+    const el=featured.firstElementChild;
+    if(!el)return null;
+    const rect=el.getBoundingClientRect();
+    return {rect,image:snapshotMedia(el),tilt:'none',radius:getComputedStyle(el).borderTopLeftRadius};
+  }
+  function finishProjectMotion(){
+    const m=projectMotion;if(!m)return;
+    projectMotion=null;
+    for(const animation of m.animations)animation.cancel();
+    m.layer.remove();m.card?.classList.remove('is-project-moving');
+    lightbox.classList.remove('is-project-transition');
+    if(m.closing)m.complete();
+    else if(lastPointer)positionCursor(lastPointer);
+  }
+  function cancelClosingMotion(){
+    if(!projectMotion?.closing)return;
+    const m=projectMotion;
+    m.closing=false;finishProjectMotion();closePending=false;
+  }
+  function animateProjectMotion(from,to,card,closing,complete,mediaInfo){
+    if(motion.matches||!lightbox.animate||!from?.image||!usableRect(from.rect)||!usableRect(to?.rect))return false;
+    const layer=document.createElement('div'),plane=document.createElement('div'),clip=document.createElement('div');
+    layer.className='project-motion';layer.setAttribute('aria-hidden','true');
+    plane.className='project-motion-plane';clip.className='project-motion-clip';
+    plane.append(clip);clip.append(from.image);layer.append(plane);
+    const background=getComputedStyle(lightbox).backgroundColor;
+    const m={layer,card,closing,complete,animations:[],started:performance.now()};
+    projectMotion=m;
+    lightbox.classList.remove('has-pointer');
+    lightbox.classList.add('is-project-transition');card?.classList.add('is-project-moving');
+    lightbox.append(layer);
+    const playMotion=(el,frames,options={})=>{
+      const animation=el.animate(frames,{duration:PROJECT_DURATION,easing:PROJECT_EASING,fill:'both',...options});
+      m.animations.push(animation);return animation;
+    };
+    const rectKey=s=>({transform:`translate3d(${s.rect.left}px,${s.rect.top}px,0) ${s.tilt==='none'?'':s.tilt}`,
+      width:s.rect.width+'px',height:s.rect.height+'px',borderRadius:s.radius});
+    const path=playMotion(plane,[rectKey(from),rectKey(to)]);
+    playMotion(lightbox,[{backgroundColor:closing?background:'transparent'},{backgroundColor:closing?'transparent':background}]);
+    const chrome=lightbox.querySelector('figcaption');
+    for(const el of [prevPreview,nextPreview,chrome,closeControl,lightbox.querySelector('.gallery-controls')]){
+      const opacity=getComputedStyle(el).opacity;
+      playMotion(el,closing?[{opacity},{opacity:0,offset:.65},{opacity:0}]:
+        [{opacity:0},{opacity:0,offset:.25},{opacity}]);
+    }
+    // Restore the actual artwork under the cover as it approaches the center.
+    // Decode the destination thumbnail in parallel on a cold cache.
+    let hasTarget=false;
+    const addTarget=image=>{
+      if(!image||projectMotion!==m||hasTarget)return;
+      hasTarget=true;clip.append(image);
+      const elapsed=performance.now()-m.started;
+      const delay=Math.max(0,PROJECT_DURATION*.18-elapsed);
+      playMotion(image,[{opacity:0},{opacity:1}],{delay,duration:Math.max(50,PROJECT_DURATION*.88-elapsed-delay)});
+    };
+    addTarget(to.image);
+    if(!hasTarget&&mediaInfo){
+      const thumb=new Image();thumb.src=mediaInfo.thumb;thumb.decoding='async';
+      thumb.decode().then(()=>addTarget(snapshotMedia(thumb))).catch(()=>{});
+    }
+    // An initially zoomed poster unzooms as it leaves the grid.
+    if(from.image.style.transform&&from.image.style.transform!=='none'){
+      playMotion(from.image,[{transform:from.image.style.transform},{transform:'none'}]);
+    }
+    // Keep the real centerpiece hidden only during the shared movement.
+    path.finished.then(()=>{if(projectMotion===m)finishProjectMotion();},()=>{});
+    return true;
+  }
   function openProject(id,button,writeHistory,openedByPointer=false){
     const p=byId.get(id);if(!p)return;
+    if(projectMotion?.closing)cancelClosingMotion();else finishProjectMotion();
     clearGalleryAnimation();window.getSelection()?.removeAllRanges();
     const fresh=!activeProject;
+    const origin=fresh&&button&&!motion.matches?cardState(button,true):null;
     if(fresh){
       pointerOpenedProject=openedByPointer;
       opener=button||document.querySelector('[data-project="'+id+'"]');
@@ -560,13 +666,33 @@
     scrollFilters.reset();
     if(writeHistory)history.pushState({portfolioProject:id},'', '#'+id);
     renderGallery();lightbox.focus({preventScroll:true});
+    if(origin){
+      const main=featured.firstElementChild;
+      // A lightweight preview keeps the destination visible even if the
+      // full-resolution artwork is still loading during the transition.
+      if(main?.tagName==='IMG'&&!main.complete){
+        main.style.backgroundImage='url("'+p.media[0].thumb+'")';
+        main.style.backgroundSize='contain';
+        main.style.backgroundPosition='center';
+        main.style.backgroundRepeat='no-repeat';
+        const clear=()=>main.style.removeProperty('background-image');
+        main.addEventListener('load',clear,{once:true});main.addEventListener('error',clear,{once:true});
+      }
+      animateProjectMotion(origin,galleryState(),button,false,null,p.media[0]);
+    }
   }
   function closeProject(writeHistory=true){
-    if(!activeProject||(writeHistory&&closePending))return;
-    clearGalleryAnimation();
+    if(!activeProject||projectMotion?.closing||(writeHistory&&closePending))return;
+    finishProjectMotion();clearGalleryAnimation();
     if(writeHistory&&history.state?.portfolioProject){closePending=true;history.back();return;}
-    closePending=false;downAction=null;lastPointer=null;
+    closePending=true;downAction=null;lastPointer=null;
     if(writeHistory&&location.hash)history.replaceState(null,'',location.pathname+location.search);
+    const destination=cardState(opener);
+    if(animateProjectMotion(galleryState(),destination,opener,true,completeClose,activeProject.cover||activeProject.media[0]))return;
+    completeClose();
+  }
+  function completeClose(){
+    closePending=false;
     const video=featured.querySelector('video');if(video)video.pause();
     activeProject=null;neighborPreloads.clear();lightbox.hidden=true;lightbox.classList.remove('has-pointer');
     featured.replaceChildren();prevPreview.replaceChildren();nextPreview.replaceChildren();
@@ -625,7 +751,8 @@
     return animation;
   }
   async function change(delta){
-    if(!activeProject||activeProject.media.length<2)return;
+    if(!activeProject||closePending||activeProject.media.length<2)return;
+    if(projectMotion)finishProjectMotion();
     if(transitioning){queuedDirection=delta;return;}
     const p=activeProject,nextSlide=(slide+delta+p.media.length)%p.media.length;
     if(motion.matches||!gallery.animate){slide=nextSlide;renderGallery();return;}
@@ -678,6 +805,7 @@
     if(queued)change(queued);else preloadNeighbors(p,slide);
   }
   window.addEventListener('resize',()=>{
+    if(projectMotion)finishProjectMotion();
     // Complete rather than distort a running carousel if the viewport changes.
     if(carouselLayer){const queued=queuedDirection;clearGalleryAnimation();if(queued)change(queued);else if(activeProject)preloadNeighbors(activeProject,slide);}
     if(lastPointer)positionCursor(lastPointer);
@@ -701,7 +829,7 @@
   // Form a cross-shaped hit area: each side image extends inward to
   // the main image, but not above or below its own vertical extent.
   function galleryAction(x,y,expanded){
-    if(!activeProject||closePending)return 'none';
+    if(!activeProject||closePending||projectMotion)return 'none';
     const multiple=activeProject.media.length>1,main=featured.firstElementChild;
     if(containsPoint(title.parentElement,x,y))return 'none';
     if(containsPoint(main,x,y))return multiple?'center':'none';
@@ -722,7 +850,7 @@
   }
   function positionCursor(e){
     const x=e.clientX,y=e.clientY;
-    if(!activeProject||e.pointerType==='touch'||!finePointer.matches||document.elementFromPoint(x,y)?.closest('button')){
+    if(!activeProject||projectMotion||e.pointerType==='touch'||!finePointer.matches||document.elementFromPoint(x,y)?.closest('button')){
       lightbox.classList.remove('has-pointer');return;
     }
     const action=galleryAction(x,y,true);
@@ -776,10 +904,10 @@
       else if(!e.shiftKey&&(idx===focusable.length-1||idx<0)){e.preventDefault();focusable[0].focus();}
     }
   });
-  function fromHash(){const id=location.hash.slice(1);if(byId.has(id)){if(activeProject?.id!==id)openProject(id,null,false);}else if(activeProject)closeProject(false);}
+  function fromHash(){const id=location.hash.slice(1);if(byId.has(id)){if(projectMotion?.closing)cancelClosingMotion();if(activeProject?.id!==id)openProject(id,null,false);}else if(activeProject)closeProject(false);}
   window.addEventListener('popstate',fromHash);
   window.addEventListener('hashchange',fromHash);
   document.addEventListener('visibilitychange',updateVideos);
-  motion.addEventListener('change',updateVideos);
+  motion.addEventListener('change',()=>{if(motion.matches)finishProjectMotion();updateVideos();});
   render();fromHash();scrollFilters.reset();
 })();
