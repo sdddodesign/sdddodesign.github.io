@@ -812,8 +812,8 @@ window.PORTFOLIO = {
       "media": [
         {
           "kind": "image",
-          "src": "assets/works/i19/01.webp",
-          "thumb": "assets/works/i19/01-thumb.webp",
+          "src": "assets/works/i19/01-v2.jpg",
+          "thumb": "assets/works/i19/01-thumb-v2.jpg",
           "width": 2000,
           "height": 3000,
           "original": "#19 Polza.jpg"
@@ -821,8 +821,8 @@ window.PORTFOLIO = {
       ],
       "cover": {
         "kind": "image",
-        "src": "assets/works/i19/00.webp",
-        "thumb": "assets/works/i19/00-thumb.webp",
+        "src": "assets/works/i19/00-v2.jpg",
+        "thumb": "assets/works/i19/00-thumb-v2.jpg",
         "width": 2000,
         "height": 3000,
         "original": "#19 Polza 0.jpg",
